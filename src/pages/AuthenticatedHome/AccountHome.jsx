@@ -1,9 +1,11 @@
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
 import { Cartao } from "@/components/ui";
 import AcessosConta from "./AccessCards.jsx";
+import InicioAssociadoResponsavel from "./ResponsibleHome.jsx";
 
 export default function InicioConta(propriedades) {
-  const { usuario } = usarAutenticacao();
+  const { usuario, podeAcessar } = usarAutenticacao();
+  if (podeAcessar("TELA_ASSOCIADO_RESPONSAVEL") || podeAcessar("TELA_ASSOCIADO_DEPENDENTE")) return <InicioAssociadoResponsavel />;
   return (
     <div className="space-y-6">
       <p className="text-muted">Seu acesso à plataforma está confirmado.</p>

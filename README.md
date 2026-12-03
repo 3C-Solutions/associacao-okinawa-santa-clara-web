@@ -228,3 +228,27 @@ Responsável e membros aparecem como “Não disponível”, pois a API ainda n�
 a composição familiar. Edição e exclusão permanecem desabilitadas nesta etapa.
 O formulário compartilhado continua atendendo ao protótipo de cadastro de usuários,
 que ainda não foi habilitado no painel real.
+
+## Minha família e dependentes
+
+Cadastros › **Minha família** aparece para `TELA_ASSOCIADO_RESPONSAVEL` e
+`TELA_ASSOCIADO_DEPENDENTE`. A tela consulta `GET /minha-visao`, mostra os dados da
+família e os membros ativos com o vínculo de cada um. No Início, essas mesmas permissões
+abrem a visão familiar com pessoas vinculadas, anuidades e comunicados.
+
+O botão **Novo dependente** só aparece para o responsável. O modal envia
+`POST /minha-visao/dependentes` com nome, e-mail, telefone, data de nascimento e vínculo
+(`Cônjuge`, `Filho(a)`, `Pai`, `Mãe`, `Irmão(ã)` ou `Outro`). Família e função são
+definidas no servidor a partir do JWT; o formulário não envia `idFamilia` nem
+`idFuncaoSistema`. A senha provisória é gerada e enviada por e-mail pelo back — em
+desenvolvimento, com `APP_EMAIL_ENABLED=false`, ela aparece no log do serviço.
+E-mail duplicado retorna `409` com mensagem junto ao formulário. Após o cadastro, a
+listagem volta a ser consultada na API e o dependente passa a entrar com a senha
+provisória, sendo obrigado a trocá-la no primeiro acesso.
+
+Verificação local:
+
+```sh
+node --test src/services/associadoResponsavel.test.js src/services/dependentes.test.js
+npm run build
+```
