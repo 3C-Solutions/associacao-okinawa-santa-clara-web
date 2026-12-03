@@ -6,6 +6,7 @@
   "scripts": {
     "test:finance": "node --test src/pages/Dashboard/screens/Finance/finance.test.js",
     "test:usuarios": "node --test src/services/usuarios.test.js",
+    "test:departamentos": "node --test src/services/departamentos.test.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
