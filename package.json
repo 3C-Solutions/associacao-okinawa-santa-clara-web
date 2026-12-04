@@ -6,6 +6,7 @@
   "scripts": {
     "test:finance": "node --test src/pages/Dashboard/screens/Finance/finance.test.js",
     "test:usuarios": "node --test src/services/usuarios.test.js",
+    "test:departamentos": "node --test src/services/departamentos.test.js",
     "test:e2e": "playwright test",
     "test:e2e:report": "playwright show-report QA/playwright-report",
     "test:all": "npm run test:e2e && npm run test:finance && npm run test:usuarios && npm run build && npm run test:e2e:report",

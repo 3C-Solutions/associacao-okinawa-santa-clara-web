@@ -1,4 +1,3 @@
-
 import { ErroApi } from "../lib/api.js";
 
 const idValido = (id) =>
@@ -18,6 +17,7 @@ export const urlImagem = (caminho) =>
   caminho ? `${BASE}${caminho}` : "";
 
 export function normalizarDepartamento(dados) {
+
   if (!idValido(dados?.id) || typeof dados.nome !== "string") {
     throw contratoInvalido();
   }
@@ -36,28 +36,25 @@ export function normalizarDepartamento(dados) {
     responsavelId: dados.fkResponsavelDepartamento,
     familiaId: dados.fkFamilia,
     image: urlImagem(dados.imagem?.url),
+    exibirSite: dados.exibirSite ?? false,
   };
 }
 
 export function montarCorpo(formulario) {
+
   const dados = {
     nome: formulario.name.trim(),
     descricao: formulario.description.trim(),
     diaSemana: formulario.day,
     horario: formulario.time,
     professor: formulario.teacher.trim(),
-
-    // NOVO CAMPO
     escola: (formulario.school || "").trim() || null,
-
     valorMensal: Number(formulario.fee),
-
-    // IDs preenchidos pela seleção da pessoa
     fkResponsavelDepartamento: Number(formulario.responsavelId),
     fkFamilia: Number(formulario.familiaId),
-
     quantidadeVagas: Number(formulario.capacity),
     ativo: formulario.active,
+    exibirSite: formulario.exibirSite ?? false,
   };
 
   const corpo = new FormData();
@@ -78,7 +75,9 @@ export function montarCorpo(formulario) {
 }
 
 export function criarServicoDepartamentos(requisitar) {
+
   return {
+
     listar: async (signal) => {
       const dados = await requisitar(
         "/departamentos",
@@ -92,28 +91,96 @@ export function criarServicoDepartamentos(requisitar) {
       return dados.map(normalizarDepartamento);
     },
 
-    cadastrar: async (formulario, signal) =>
-      normalizarDepartamento(
-        await requisitar("/departamentos", {
+    listarMeus: async (signal) => {
+      const dados = await requisitar(
+        "/departamentos/meus",
+        { signal }
+      );
+
+      if (!Array.isArray(dados)) {
+        throw contratoInvalido();
+      }
+
+      return dados.map(normalizarDepartamento);
+    },
+
+    listarDisponiveis: async (signal) => {
+      const dados = await requisitar(
+        "/departamentos/disponiveis",
+        { signal }
+      );
+
+      if (!Array.isArray(dados)) {
+        throw contratoInvalido();
+      }
+
+      return dados.map(normalizarDepartamento);
+    },
+
+    buscar: async (id, signal) => {
+      const dados = await requisitar(
+        `/departamentos/${id}`,
+        { signal }
+      );
+
+      return normalizarDepartamento(dados);
+    },
+
+    cadastrar: async (formulario, signal) => {
+      const dados = await requisitar(
+        "/departamentos",
+        {
           method: "POST",
           body: montarCorpo(formulario),
           signal
-        })
-      ),
+        }
+      );
 
-    editar: async (id, formulario, signal) =>
-      normalizarDepartamento(
-        await requisitar(`/departamentos/${id}`, {
+      return normalizarDepartamento(dados);
+    },
+
+    editar: async (id, formulario, signal) => {
+      const dados = await requisitar(
+        `/departamentos/${id}`,
+        {
           method: "PUT",
           body: montarCorpo(formulario),
           signal
-        })
-      ),
+        }
+      );
+
+      return normalizarDepartamento(dados);
+    },
+
+    alterarVisibilidade: async (id, ativo, signal) => {
+      const dados = await requisitar(
+        `/departamentos/${id}/visibilidade?ativo=${ativo}`,
+        {
+          method: "PATCH",
+          signal
+        }
+      );
+
+      return normalizarDepartamento(dados);
+    },
+
+    // Publicação no site é independente do estado "ativo" do departamento.
+    alterarExibicaoSite: async (id, exibirSite, signal) => {
+      const dados = await requisitar(
+        `/departamentos/${id}/exibir-site?exibirSite=${exibirSite}`,
+        {
+          method: "PATCH",
+          signal
+        }
+      );
+
+      return normalizarDepartamento(dados);
+    },
 
     excluir: (id, signal) =>
       requisitar(`/departamentos/${id}`, {
         method: "DELETE",
         signal
-      }),
+      })
   };
 }

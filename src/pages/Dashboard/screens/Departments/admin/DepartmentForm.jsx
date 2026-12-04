@@ -1,17 +1,18 @@
-
 import { useMemo, useState } from "react";
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
 import { usarRecursoApi } from "@/hooks/useApiResource.js";
 import { criarServicoUsuarios } from "@/services/usuarios.js";
 import { DIAS_SEMANA } from "@/lib/data.js";
+
 import {
   Botao,
   Campo,
   Modal,
   CampoSelecao,
   CampoAreaTexto,
-  Alternador
+  LinhaAlternador
 } from "@/components/ui";
+
 import SeletorImagem from "@/pages/Dashboard/components/ImagePicker.jsx";
 import { validarDepartamento } from "../validation.js";
 
@@ -21,8 +22,10 @@ export default function FormularioDepartamento({
   saving: salvando = false,
   error: erroEnvio = null,
   onClose: aoFechar,
-  onSave: aoSalvar
+  onSave: aoSalvar,
+  modoResponsavel: somenteResponsavel = false
 }) {
+
   const { requisitar } = usarAutenticacao();
 
   const servicoUsuarios = useMemo(
@@ -36,6 +39,7 @@ export default function FormularioDepartamento({
   const [erros, definirErros] = useState({});
 
   const definir = (chave) => (valor) => {
+
     definirFormulario((anterior) => ({
       ...anterior,
       [chave]: valor
@@ -48,6 +52,7 @@ export default function FormularioDepartamento({
   };
 
   const definirImagem = (url, arquivo) => {
+
     definirFormulario((anterior) => ({
       ...anterior,
       image: url,
@@ -60,12 +65,49 @@ export default function FormularioDepartamento({
     }));
   };
 
-  // Pessoas ativas que possuem uma família vinculada
-  const pessoasComFamilia = (usuarios.dados || []).filter(
-    (pessoa) => pessoa.ativo && pessoa.familyId
-  );
+  const definirAtivo = (ativo) => {
 
-  // Recupera a pessoa responsável quando estiver editando
+    definirFormulario((anterior) => ({
+      ...anterior,
+      active: ativo,
+      exibirSite: ativo ? anterior.exibirSite : false
+    }));
+
+    definirErros((anterior) => ({
+      ...anterior,
+      active: undefined,
+      exibirSite: undefined
+    }));
+  };
+
+  // Pessoas ativas que possuem uma família vinculada
+// e podem ser selecionadas como responsáveis.
+const pessoasComFamilia = (usuarios.dados || []).filter(
+  (pessoa) => {
+
+    const funcao = (pessoa.role || "")
+      .trim()
+      .toLocaleLowerCase("pt-BR")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+    const perfisPermitidos = [
+      "diretoria",
+      "adm",
+      "administrador",
+      "responsavel departamento",
+      "responsavel de departamento"
+    ];
+
+    return (
+      pessoa.ativo &&
+      pessoa.familyId &&
+      perfisPermitidos.includes(funcao)
+    );
+  }
+);
+
+  // Recupera a pessoa responsável durante a edição.
   const pessoaProfessorAtual = pessoasComFamilia.find(
     (pessoa) =>
       String(pessoa.id) === String(formulario.professorId) ||
@@ -84,8 +126,9 @@ export default function FormularioDepartamento({
       label: pessoa.name
     }));
 
-  // Ao selecionar uma pessoa, recupera sua família automaticamente
+  // Ao selecionar uma pessoa, recupera sua família automaticamente.
   const selecionarProfessor = (id) => {
+
     const pessoa = pessoasComFamilia.find(
       (item) => String(item.id) === String(id)
     );
@@ -109,6 +152,7 @@ export default function FormularioDepartamento({
   };
 
   const enviar = () => {
+
     if (salvando) return;
 
     const proximo = validarDepartamento(
@@ -148,6 +192,7 @@ export default function FormularioDepartamento({
         </>
       }
     >
+
       {erroEnvio && (
         <p role="alert" className="mb-4 text-sm text-danger">
           {erroEnvio}
@@ -155,6 +200,7 @@ export default function FormularioDepartamento({
       )}
 
       <div className="grid gap-5 md:grid-cols-[1fr_16rem]">
+
         <div className="grid gap-4 sm:grid-cols-2">
 
           <Campo
@@ -176,7 +222,6 @@ export default function FormularioDepartamento({
             required
           />
 
-          {/* NOVO CAMPO ESCOLA */}
           <Campo
             className="sm:col-span-2"
             label="Escola"
@@ -200,7 +245,6 @@ export default function FormularioDepartamento({
             onChange={definir("time")}
           />
 
-          {/* SELEÇÃO DE PESSOA */}
           <CampoSelecao
             label="Professor / responsável"
             placeholder="Selecione uma pessoa"
@@ -211,22 +255,27 @@ export default function FormularioDepartamento({
             )}
             onChange={selecionarProfessor}
             options={opcoesProfessores}
+            disabled={somenteResponsavel}
             error={
-              erros.teacher ||
-              erros.responsavelId ||
-              erros.familiaId ||
-              (
-                !usuarios.carregando &&
-                !opcoesProfessores.length
-                  ? "Cadastre uma pessoa vinculada a uma família primeiro."
-                  : undefined
-              )
+              somenteResponsavel
+                ? undefined
+                : erros.teacher ||
+                  erros.responsavelId ||
+                  erros.familiaId ||
+                  (
+                    !usuarios.carregando &&
+                    !opcoesProfessores.length
+                      ? "Cadastre uma pessoa vinculada a uma família primeiro."
+                      : undefined
+                  )
             }
             hint={
-              usuarios.carregando
-                ? "Carregando pessoas..."
-                : usuarios.erro ||
-                  "A família será vinculada automaticamente pela pessoa selecionada."
+              somenteResponsavel
+                ? "O responsável e a família são definidos pela Diretoria."
+                : usuarios.carregando
+                  ? "Carregando pessoas..."
+                  : usuarios.erro ||
+                    "A família será vinculada automaticamente pela pessoa selecionada."
             }
             required
           />
@@ -253,26 +302,71 @@ export default function FormularioDepartamento({
             required
           />
 
-          <div className="flex items-center gap-3 sm:col-span-2">
-            <Alternador
-              checked={formulario.active}
-              onChange={definir("active")}
-              label="Departamento ativo"
-            />
+          {somenteResponsavel ? (
+            <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand sm:col-span-2">
+              A situação do departamento e a publicação no site institucional são administradas pela Diretoria.
+            </p>
+          ) : (
+            <div className="space-y-4 rounded-xl border border-divider bg-canvas/60 p-4 sm:col-span-2">
 
-            <span className="text-sm font-semibold">
-              Departamento ativo (aparece no site)
-            </span>
-          </div>
+              <div>
+                <p className="text-sm font-bold text-ink">
+                  Publicação e disponibilidade
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  “Ativo” controla a participação interna. “Site institucional”
+                  controla a exibição para o público.
+                </p>
+              </div>
+
+              <LinhaAlternador
+                label="Situação interna"
+                description="Departamento ativo aparece nas listas e aceita matrículas."
+                checked={Boolean(formulario.active)}
+                onChange={definirAtivo}
+              />
+
+              <LinhaAlternador
+                label="Site institucional"
+                description={
+                  formulario.active
+                    ? "Exibe o departamento no site público."
+                    : "Ative o departamento para publicá-lo no site."
+                }
+                checked={Boolean(
+                  formulario.active && formulario.exibirSite
+                )}
+                onChange={definir("exibirSite")}
+                disabled={!formulario.active}
+              />
+
+            </div>
+          )}
+
         </div>
 
-        <SeletorImagem
-          value={formulario.image}
-          onChange={definirImagem}
-          error={erros.image}
-          removable={false}
-        />
+        <div>
+
+          <p className="mb-2 text-sm font-semibold">
+            Imagem de capa (opcional)
+          </p>
+
+          <SeletorImagem
+            value={formulario.image}
+            onChange={definirImagem}
+            error={erros.image}
+            removable
+          />
+
+          <p className="mt-2 text-xs text-muted">
+            PNG, JPG ou WebP · máximo de 1 MB.
+            Se não enviar uma nova imagem, a atual será mantida.
+          </p>
+
+        </div>
+
       </div>
+
     </Modal>
   );
 }
