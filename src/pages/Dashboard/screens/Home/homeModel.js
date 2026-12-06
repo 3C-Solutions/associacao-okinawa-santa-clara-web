@@ -1,5 +1,4 @@
-import { chaveMes, formatarData, formatarMoeda, hojeISO } from "../../../../lib/data.js";
-import { saldoDe } from "../../../../lib/finance.js";
+import { formatarData, formatarMoeda, hojeISO } from "../../../../lib/data.js";
 
 // Escolhe somente a apresentação. A autorização continua nas permissões da sessão.
 export function usaVisaoGeral(nomeFuncao) {
@@ -9,7 +8,7 @@ export function usaVisaoGeral(nomeFuncao) {
 
 const lista = (valor) => Array.isArray(valor) ? valor : [];
 
-// Todos os blocos usam somente exemplos; as permissões controlam os atalhos na tela.
+// Reúne os dados de demonstração da Home.
 export function criarModeloHome(dados = {}, hoje = hojeISO()) {
   const reservas = lista(dados.reservations).filter((item) => item.status === "Pendente");
   const transacoes = lista(dados.transactions).filter((item) => item.scope === "assoc");
@@ -37,7 +36,6 @@ export function criarModeloHome(dados = {}, hoje = hojeISO()) {
   }));
 
   return {
-    saldoMensal: saldoDe(transacoes.filter((item) => chaveMes(item.date) === chaveMes(hoje))),
     reservasPendentes: reservas.length,
     familias: lista(dados.families).length,
     pessoas: lista(dados.associates).reduce((total, item) => total + 1 + lista(item.dependents).length, 0),
