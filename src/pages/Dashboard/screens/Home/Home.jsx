@@ -12,17 +12,24 @@ import { criarServicoDepartamentos } from "@/services/departamentos.js";
 import { criarServicoFamilias } from "@/services/familias.js";
 import { criarServicoFinanceiro } from "@/services/financeiroApi.js";
 import { GERENCIAR_NOTICIAS, criarServicoNoticias } from "@/services/noticias.js";
-import { criarModeloHome } from "./homeModel.js";
+import { criarServicoReembolsos } from "@/services/reembolsosApi.js";
+import { criarModeloHome, criarTarefasFinanceiras } from "./homeModel.js";
 
 export default function Inicio({ screens: telas = [], navigate: navegar }) {
-  const { usuario, podeAcessar } = usarAutenticacao();
+  const { usuario, podeAcessar, requisitar } = usarAutenticacao();
   const hoje = hojeISO();
+  const acessoFinanceiro = podeAcessar("TELA_FINANCEIRO");
+  const financeiro = useMemo(() => criarServicoFinanceiro(requisitar), [requisitar]);
+  const ano = Number(hoje.slice(0, 4));
+  const mes = Number(hoje.slice(5, 7));
+  const carregarFinanceiro = useCallback((signal) => financeiro.dashboard(ano, mes, { signal }), [financeiro, ano, mes]);
+  const resumoFinanceiro = usarRecursoApi(carregarFinanceiro, acessoFinanceiro);
   const [visualizacao, definirVisualizacao] = useState(() => ({ y: deISO(hoje).getFullYear(), m: deISO(hoje).getMonth() }));
   const [dadosDemonstracao] = useState(criarDadosIniciais);
   const modelo = criarModeloHome(dadosDemonstracao, hoje);
   const escopoNoticias = JSON.stringify([usuario.id, usuario.funcaoSistema.id, usuario.funcaoSistema.nome, podeAcessar(GERENCIAR_NOTICIAS)]);
-  const acao = (destino) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
-    ? () => navegar(destino) : undefined;
+  const acao = (destino, abaFinanceiro) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
+    ? () => navegar(destino, abaFinanceiro) : undefined;
   const tarefas = modelo.tarefas.map((item) => ({
     ...item, badge: <Selo tone={item.tone}>{item.status}</Selo>, onClick: acao(item.destino),
   }));
@@ -32,16 +39,20 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
 
   return (
     <div className="space-y-6">
-      <p role="note" className="text-sm text-muted">As reservas, as tarefas e a agenda exibem dados de demonstração.</p>
+      <p role="note" className="text-sm text-muted">As reservas e a agenda exibem dados de demonstração.</p>
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <div className="grid gap-5 sm:grid-cols-2">
-            {podeAcessar("TELA_FINANCEIRO") && <SaldoDoMes hoje={hoje} aoAbrir={acao("finance")} />}
+            {acessoFinanceiro && <SaldoDoMes recurso={resumoFinanceiro} aoAbrir={acao("finance")} />}
             <Metrica label="Reservas pendentes" value={String(modelo.reservasPendentes)} trend={modelo.reservasPendentes ? "Aguardando autorização" : "Nenhuma pendência"} tone={modelo.reservasPendentes ? "danger" : "success"} onClick={acao("agenda")} />
             {podeAcessar("TELA_FAMILIAS") && <FamiliasAssociadas aoAbrir={acao("families")} />}
             {podeAcessar("TELA_DEPARTAMENTOS") && <DepartamentosAtivos aoAbrir={acao("departments")} />}
           </div>
-          <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
+          {acessoFinanceiro ? (
+            <PendenciasFinanceiras financeiro={financeiro} resumo={resumoFinanceiro} reservas={tarefas} acao={acao} />
+          ) : (
+            <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
+          )}
           <NoticiasRecentes key={escopoNoticias} aoVerTodas={acao("news")} />
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-5">
@@ -53,19 +64,56 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
   );
 }
 
-function SaldoDoMes({ hoje, aoAbrir }) {
-  const { requisitar } = usarAutenticacao();
-  const servico = useMemo(() => criarServicoFinanceiro(requisitar), [requisitar]);
-  const ano = Number(hoje.slice(0, 4));
-  const mes = Number(hoje.slice(5, 7));
+function usarListaPendencias(listar) {
   const carregar = useCallback(async (signal) => {
-    const { resumo } = await servico.dashboard(ano, mes, { signal });
-    if (!Number.isFinite(resumo?.saldoMensal)) throw new Error("Saldo indisponível");
-    return resumo.saldoMensal;
-  }, [servico, ano, mes]);
-  const { dados: saldo, carregando, recarregar } = usarRecursoApi(carregar);
+    const itens = await listar({ signal });
+    if (!Array.isArray(itens)) throw new Error("Lista de pendências inválida.");
+    return itens;
+  }, [listar]);
+  return usarRecursoApi(carregar);
+}
 
-  if (saldo === null) {
+function PendenciasFinanceiras({ financeiro, resumo, reservas, acao }) {
+  const { requisitar } = usarAutenticacao();
+  const servicoReembolsos = useMemo(() => criarServicoReembolsos(requisitar), [requisitar]);
+  const anuidades = usarListaPendencias(financeiro.pagamentos);
+  const mensalidades = usarListaPendencias(financeiro.pagamentosDepartamento);
+  const reembolsos = usarListaPendencias(servicoReembolsos.listar);
+  const fontes = [
+    { nome: "Lançamentos", recurso: resumo },
+    { nome: "Anuidades", recurso: anuidades },
+    { nome: "Mensalidades", recurso: mensalidades },
+    { nome: "Reembolsos", recurso: reembolsos },
+  ];
+  const falhas = fontes.filter(({ recurso }) => recurso.erro);
+  const carregando = fontes.some(({ recurso }) => recurso.carregando);
+  const tarefas = criarTarefasFinanceiras({
+    lancamentos: resumo.dados?.transactions,
+    anuidades: anuidades.dados ?? undefined,
+    mensalidades: mensalidades.dados ?? undefined,
+    reembolsos: reembolsos.dados ?? undefined,
+  }).map((item) => ({ ...item, badge: <Selo tone="warning">Pendente</Selo>, onClick: acao("finance", item.aba) }));
+
+  return (
+    <ListaResumo title="Tarefas e pendências" rows={[...tarefas, ...reservas]} empty={null}>
+      {carregando && <p role="status" className="mb-3 text-sm text-muted">Carregando pendências financeiras…</p>}
+      {falhas.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p role="alert" className="text-sm text-danger">Falha ao consultar {falhas.map(({ nome }) => nome.toLowerCase()).join(", ")}.</p>
+          <Botao variant="outline" onClick={() => falhas.forEach(({ recurso }) => recurso.recarregar())}>Tentar novamente</Botao>
+        </div>
+      )}
+      {!carregando && falhas.length === 0 && tarefas.length === 0 && (
+        <p className="mb-3 text-sm text-muted">Nenhuma pendência financeira.</p>
+      )}
+    </ListaResumo>
+  );
+}
+
+function SaldoDoMes({ recurso, aoAbrir }) {
+  const { dados, carregando, recarregar } = recurso;
+  const saldo = dados?.resumo?.saldoMensal;
+  if (!Number.isFinite(saldo)) {
     return (
       <EstadoMetrica titulo="Saldo do mês" carregando={carregando} mensagemCarregando="Carregando saldo…"
         mensagemErro="Saldo indisponível" recarregar={recarregar} aoAbrir={aoAbrir} rotuloAcao="Abrir Financeiro" />

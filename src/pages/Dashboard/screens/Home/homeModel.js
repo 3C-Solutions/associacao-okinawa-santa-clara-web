@@ -11,27 +11,10 @@ const lista = (valor) => Array.isArray(valor) ? valor : [];
 // Reúne os dados de demonstração da Home.
 export function criarModeloHome(dados = {}, hoje = hojeISO()) {
   const reservas = lista(dados.reservations).filter((item) => item.status === "Pendente");
-  const transacoes = lista(dados.transactions).filter((item) => item.scope === "assoc");
   const eventosAgenda = lista(dados.events);
-  const tarefas = [];
-
-  reservas.forEach((item) => tarefas.push({
+  const tarefas = reservas.map((item) => ({
     key: `reserva:${item.id}`, title: `Aprovar reserva: ${item.title}`,
-    sub: `${item.ownerName} · ${formatarData(item.date)}`, status: "Pendente", tone: "warning", destino: "agenda",
-  }));
-
-  // As pendências financeiras são exemplos informativos: não abrem registros reais.
-  transacoes.filter((item) => item.status === "Pendente").forEach((item) => tarefas.push({
-    key: `transacao:${item.id}`, title: `Lançamento pendente: ${item.description}`,
-    sub: `Exemplo financeiro · ${formatarMoeda(item.amount)}`, status: "Exemplo", tone: "info",
-  }));
-  lista(dados.payments).filter((item) => item.status === "Em verificação").forEach((item) => tarefas.push({
-    key: `pagamento:${item.id}`, title: `Verificar ${item.kind}: ${item.ownerName}`,
-    sub: `Exemplo financeiro · ${formatarMoeda(item.amount)}`, status: "Exemplo", tone: "info",
-  }));
-  lista(dados.refunds).filter((item) => item.status === "Em análise").forEach((item) => tarefas.push({
-    key: `reembolso:${item.id}`, title: `Analisar reembolso: ${item.ownerName}`,
-    sub: `Exemplo financeiro · ${formatarMoeda(item.amount)}`, status: "Exemplo", tone: "info",
+    sub: `${item.ownerName} · ${formatarData(item.date)}`, status: "Demonstração", tone: "info", destino: "agenda",
   }));
 
   return {
@@ -41,4 +24,27 @@ export function criarModeloHome(dados = {}, hoje = hojeISO()) {
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4),
     marcacoes: Object.fromEntries(eventosAgenda.map((item) => [item.date, "event"])),
   };
+}
+
+export function criarTarefasFinanceiras({ lancamentos = [], anuidades = [], mensalidades = [], reembolsos = [] } = {}) {
+  const pendentes = (itens) => itens.filter((item) => item.status?.trim().toLowerCase() === "pendente");
+  return [
+    ...pendentes(lancamentos).filter((item) => !item.locked && /^(ENT|DES)-/.test(item.id)).map((item) => ({
+      key: item.id, title: `Lançamento pendente: ${item.description}`,
+      sub: `${formatarData(item.date)} · ${formatarMoeda(item.amount)}`, data: item.date, aba: "ledger",
+    })),
+    ...pendentes(anuidades).map((item) => ({
+      key: `PAG-${item.idPagamento}`, title: `Verificar anuidade: Família ${item.fkFamilia}`,
+      sub: `Anuidade ${item.fkAnuidade} · Registro #${item.idPagamento}`, data: item.dtPagamento, aba: "payments",
+    })),
+    ...pendentes(mensalidades).map((item) => ({
+      key: `PDE-${item.idPagamentoDepartamento}`, title: `Verificar mensalidade: Departamento ${item.fkDepartamento}`,
+      sub: `Mensalidade ${item.fkMensalidade} · Registro #${item.idPagamentoDepartamento}`, data: item.dtPagamento, aba: "payments",
+    })),
+    ...pendentes(reembolsos).map((item) => ({
+      key: `REE-${item.id}`, title: `Analisar reembolso: ${item.solicitante}`,
+      sub: `${item.motivo} · ${formatarMoeda(item.valor)}`, data: item.dataSolicitacao, aba: "refunds",
+    })),
+  ].sort((a, b) => (a.data || "9999").localeCompare(b.data || "9999") || a.key.localeCompare(b.key, undefined, { numeric: true }))
+    .slice(0, 5);
 }

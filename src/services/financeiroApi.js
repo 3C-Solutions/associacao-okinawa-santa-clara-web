@@ -45,13 +45,13 @@ export function criarServicoFinanceiro(requisitar) {
  editarEntrada: (id, dados) => chamar(`/entradas/${id}`, { method: "PUT", body: dados }),
  confirmarEntrada: (id) => chamar(`/entradas/${id}/confirmar`, { method: "PATCH" }),
  excluirEntrada: (id) => chamar(`/entradas/${id}`, { method: "DELETE" }),
- pagamentos: () => chamar("/pagamentos"),
+ pagamentos: ({ signal } = {}) => chamar("/pagamentos", { signal }),
  criarPagamento: (dados) => chamar("/pagamentos", { method: "POST", body: dados }),
  confirmarPagamento: (id, dtPagamento) => chamar(`/pagamentos/${id}/confirmar`, {
  method: "PATCH", body: { dtPagamento },
  }),
  recusarPagamento: (id) => chamar(`/pagamentos/${id}/recusar`, { method: "PATCH" }),
- pagamentosDepartamento: () => chamar("/pagamentos-departamento"),
+ pagamentosDepartamento: ({ signal } = {}) => chamar("/pagamentos-departamento", { signal }),
  criarPagamentoDepartamento: (dados) => chamar("/pagamentos-departamento", {
  method: "POST", body: dados,
  }),

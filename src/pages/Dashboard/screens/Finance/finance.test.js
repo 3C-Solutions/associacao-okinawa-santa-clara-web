@@ -4,6 +4,29 @@ import { validarDespesa } from './financeValidation.js';
 import { criarServicoFinanceiro } from '../../../../services/financeiroApi.js';
 import { criarServicoReembolsos } from '../../../../services/reembolsosApi.js';
 import { validarReembolso } from './requests/refundHelpers.js';
+import { criarTarefasFinanceiras } from '../Home/homeModel.js';
+
+test('reúne até cinco pendências acionáveis e prioriza os registros mais antigos', () => {
+  const lancamento = { description: 'Doação', date: '2020-01-01', amount: 10, status: 'Pendente' };
+  const anuidade = { idPagamento: 2, fkFamilia: 1, fkAnuidade: 3, status: ' Pendente ', dtPagamento: null };
+  const tarefas = criarTarefasFinanceiras({
+    lancamentos: [
+      { ...lancamento, id: 'ENT-1' },
+      { ...lancamento, id: 'DES-2', date: '2019-01-01' },
+      { ...lancamento, id: 'ENT-3', status: 'Pago' },
+      { ...lancamento, id: 'DES-4', locked: true },
+      { ...lancamento, id: 'PAG-2' },
+    ],
+    anuidades: [anuidade, { ...anuidade, idPagamento: 10 }],
+    mensalidades: [{ idPagamentoDepartamento: 3, fkDepartamento: 1, fkMensalidade: 2, status: 'Pendente', dtPagamento: null }],
+    reembolsos: [{ id: 4, solicitante: 'Marina', motivo: 'Materiais', valor: 10, status: 'Pendente', dataSolicitacao: '2021-01-01' }],
+  });
+
+  assert.deepEqual(tarefas.map(({ key, aba }) => [key, aba]), [
+    ['DES-2', 'ledger'], ['ENT-1', 'ledger'], ['REE-4', 'refunds'], ['PAG-2', 'payments'], ['PAG-10', 'payments'],
+  ]);
+  assert.deepEqual(criarTarefasFinanceiras(), []);
+});
 
 const despesa = { descricao: 'Materiais', categoria: 'Outros', valor: '12.50', dtDepesa: '2026-11-03', status: 'Pendente', fkFamilia: '' };
 test('consulta famílias no endpoint do develop e encaminha cancelamento', async () => {
