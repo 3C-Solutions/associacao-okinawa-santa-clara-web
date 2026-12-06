@@ -8,6 +8,7 @@ import ListaResumo from "@/pages/Dashboard/components/SummaryList.jsx";
 import ModalArtigo from "@/pages/Dashboard/screens/News/ArticleModal.jsx";
 import CartaoNoticia from "@/pages/Dashboard/screens/News/NewsCards.jsx";
 import { usarRecursoApi } from "@/hooks/useApiResource.js";
+import { criarServicoFinanceiro } from "@/services/financeiroApi.js";
 import { GERENCIAR_NOTICIAS, criarServicoNoticias } from "@/services/noticias.js";
 import { criarModeloHome } from "./homeModel.js";
 
@@ -29,11 +30,11 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
 
   return (
     <div className="space-y-6">
-      <p role="note" className="text-sm text-muted">Os indicadores, as tarefas e os eventos abaixo são exemplos.</p>
+      <p role="note" className="text-sm text-muted">Os indicadores de reservas, famílias e departamentos, as tarefas e a agenda exibem dados de demonstração.</p>
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <div className="grid gap-5 sm:grid-cols-2">
-            <Metrica label="Saldo do mês" value={formatarMoeda(modelo.saldoMensal)} trend={modelo.saldoMensal >= 0 ? "Entradas acima das saídas" : "Saídas acima das entradas"} tone={modelo.saldoMensal >= 0 ? "success" : "danger"} onClick={acao("finance")} actionLabel="Abrir Financeiro (dados reais)" />
+            {podeAcessar("TELA_FINANCEIRO") && <SaldoDoMes hoje={hoje} aoAbrir={acao("finance")} />}
             <Metrica label="Reservas pendentes" value={String(modelo.reservasPendentes)} trend={modelo.reservasPendentes ? "Aguardando autorização" : "Nenhuma pendência"} tone={modelo.reservasPendentes ? "danger" : "success"} onClick={acao("agenda")} />
             <Metrica label="Famílias associadas" value={String(modelo.familias)} trend={`${modelo.pessoas} pessoas no total`} tone="muted" onClick={acao("families")} actionLabel="Abrir Famílias (dados reais)" />
             <Metrica label="Departamentos ativos" value={String(modelo.departamentosAtivos)} trend={`${modelo.departamentosTotal} cadastrados`} tone="muted" onClick={acao("departments")} />
@@ -48,6 +49,43 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
       </div>
     </div>
   );
+}
+
+function SaldoDoMes({ hoje, aoAbrir }) {
+  const { requisitar } = usarAutenticacao();
+  const servico = useMemo(() => criarServicoFinanceiro(requisitar), [requisitar]);
+  const ano = Number(hoje.slice(0, 4));
+  const mes = Number(hoje.slice(5, 7));
+  const carregar = useCallback(async (signal) => {
+    const { resumo } = await servico.dashboard(ano, mes, { signal });
+    if (!Number.isFinite(resumo?.saldoMensal)) throw new Error("Saldo indisponível");
+    return resumo.saldoMensal;
+  }, [servico, ano, mes]);
+  const { dados: saldo, carregando, recarregar } = usarRecursoApi(carregar);
+
+  if (saldo === null) {
+    return (
+      <Cartao className="overflow-hidden">
+        <div className="border-l-4 border-accent p-6">
+          <p className="text-sm font-semibold text-muted">Saldo do mês</p>
+          {carregando ? (
+            <p role="status" className="mt-2 text-sm text-muted">Carregando saldo…</p>
+          ) : (
+            <>
+              <p role="alert" className="mt-2 text-sm text-danger">Saldo indisponível</p>
+              <Botao variant="outline" className="mt-3" onClick={recarregar}>Tentar novamente</Botao>
+            </>
+          )}
+          {aoAbrir && <Botao variant="ghost" className="mt-2" onClick={aoAbrir}>Abrir Financeiro</Botao>}
+        </div>
+      </Cartao>
+    );
+  }
+
+  const tendencia = saldo === 0 ? "Entradas e saídas equilibradas"
+    : saldo > 0 ? "Entradas acima das saídas" : "Saídas acima das entradas";
+  const tom = saldo === 0 ? "muted" : saldo > 0 ? "success" : "danger";
+  return <Metrica label="Saldo do mês" value={formatarMoeda(saldo)} trend={tendencia} tone={tom} onClick={aoAbrir} actionLabel="Abrir Financeiro" />;
 }
 
 function NoticiasRecentes({ aoVerTodas }) {

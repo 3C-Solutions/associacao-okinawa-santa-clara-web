@@ -61,6 +61,64 @@ async function autenticar(page) {
   await expect(page.getByText("Seu acesso à plataforma está confirmado.")).toBeVisible();
 }
 
+test.describe("saldo do mês na Diretoria", () => {
+  const contextoDiretoria = {
+    ...contextoAdmin,
+    usuario: { ...contextoAdmin.usuario, funcaoSistema: { id: 9100, nome: "Diretoria" } },
+  };
+  const rotaDashboard = "**/api/financeiro/dashboard?*";
+
+  test.beforeEach(async ({ page }) => {
+    await prepararApi(page);
+    await page.route("**/api/noticias?*", (route) => route.fulfill({ json: { itens: [], pagina: 0, totalPaginas: 0 } }));
+  });
+
+  test("repete a consulta após erro e atualiza o saldo ao voltar ao Início", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    let indisponivel = true;
+    let saldoMensal = 0;
+    await page.route(rotaDashboard, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: { resumo: {
+        saldoMensal, saldoAnual: 0, entradasAnuais: 0, saidasAnuais: 0, variacaoMensal: null,
+      }, lancamentos: [] } }));
+
+    await autenticar(page);
+    const saldo = page.getByRole("button", { name: /Saldo do mês/ });
+    const erroSaldo = page.getByRole("alert").filter({ hasText: "Saldo indisponível" });
+    await expect(erroSaldo).toBeVisible();
+    indisponivel = false;
+    await erroSaldo.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    await expect(saldo).toContainText("R$ 0,00");
+    await expect(saldo).toContainText("Entradas e saídas equilibradas");
+
+    saldoMensal = -125.5;
+    await saldo.click();
+    await expect(page.getByRole("heading", { name: "Financeiro", exact: true })).toBeVisible();
+    await expect(page.getByText("-R$ 125,50", { exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true }).click();
+    await expect(saldo).toContainText("-R$ 125,50");
+    await expect(saldo).toContainText("Saídas acima das entradas");
+  });
+
+  test("oculta o cartão e dispensa a consulta sem permissão financeira", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_FINANCEIRO"),
+    } }));
+    const consultas = [];
+    await page.route(rotaDashboard, (route) => {
+      consultas.push(route.request().url());
+      return route.fulfill({ status: 403 });
+    });
+
+    await autenticar(page);
+    await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Saldo do mês", { exact: true })).toHaveCount(0);
+    expect(consultas).toEqual([]);
+  });
+});
+
 test("percorre as áreas principais do painel sem ações destrutivas", async ({ page }) => {
   await prepararApi(page);
   await autenticar(page);

@@ -1,7 +1,6 @@
 import { TAXA_DEPARTAMENTO, DIA_VENCIMENTO_TAXA_DEPARTAMENTO, TAXA_ASSOCIADO, DIA_VENCIMENTO_TAXA_ASSOCIADO, chaveMes, hojeISO } from "./data.js";
 
 export const somar = (lista) => lista.reduce((total, tempo) => total + tempo.amount, 0);
-export const saldoDe = (lista) => lista.filter((tempo) => tempo.status === "Pago").reduce((total, tempo) => total + (tempo.type === "in" ? tempo.amount : -tempo.amount), 0);
 
 export function transacoesDoEscopo(dadosAplicacao, escopo) {
   return dadosAplicacao.transactions.filter((tempo) => tempo.scope === escopo);

@@ -163,13 +163,15 @@ notícias à esquerda; quatro próximos eventos e calendário à direita no desk
 No celular, os blocos ficam empilhados. Os cartões Sua conta e Seus acessos ficam
 somente na home genérica das outras funções.
 
-Os indicadores, as pendências e os eventos são exemplos de `criarDadosIniciais()`.
+O cartão Saldo do mês consulta o resumo do Financeiro para o mês atual e exige
+`TELA_FINANCEIRO`. Reservas, famílias, departamentos, pendências e eventos usam
+exemplos de `criarDadosIniciais()`.
 A seção Notícias consulta as duas publicações mais recentes que a conta pode ler.
 O modal consulta o detalhe e, quando houver capa, carrega a imagem com a sessão
 autenticada.
 
 Os atalhos acompanham as telas comuns e os módulos liberados para a conta.
-Financeiro e Famílias utilizam APIs reais; seus atalhos indicam **dados reais**.
+A tela Famílias utiliza a API e seu atalho indica **dados reais**.
 Pendências financeiras demonstrativas não abrem nem alteram registros reais.
 Alterações feitas nos demais módulos não modificam a instância de exemplos da Home.
 
