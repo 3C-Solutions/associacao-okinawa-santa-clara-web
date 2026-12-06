@@ -1,4 +1,5 @@
 export function normalizarMatricula(dados) {
+
   return {
     id: dados.id,
     userId: dados.fkUsuario,
@@ -10,38 +11,53 @@ export function normalizarMatricula(dados) {
 }
 
 export function criarServicoMatriculas(requisitar) {
+
   return {
-    listar: async (signal) => {
-      const dados = await requisitar("/matriculas", { signal });
+
+    listarPorDepartamento: async (id, signal) => {
+
+      const dados = await requisitar(
+        `/matriculas/departamento/${id}`,
+        { signal }
+      );
 
       if (!Array.isArray(dados)) {
-        throw new Error("Resposta inválida ao carregar matrículas.");
+        throw new Error("Resposta inválida ao carregar associados.");
       }
 
       return dados.map(normalizarMatricula);
     },
 
     cadastrar: async (matricula, signal) => {
-      const dados = await requisitar("/matriculas", {
-        method: "POST",
-        body: {
-          fkUsuario: Number(matricula.userId),
-          fkFamilia: Number(matricula.familyId),
-          fkDepartamento: Number(matricula.departmentId),
-          dataInicioMatricula: matricula.startDate,
-          ativo: true
-        },
-        signal
-      });
+
+      const dados = await requisitar(
+        "/matriculas",
+        {
+          method: "POST",
+          body: {
+            fkUsuario: Number(matricula.userId),
+            fkFamilia: Number(matricula.familyId),
+            fkDepartamento: Number(matricula.departmentId),
+            dataInicioMatricula: matricula.startDate,
+            ativo: true
+          },
+          signal
+        }
+      );
 
       return normalizarMatricula(dados);
     },
 
     excluir: async (id, signal) => {
-      await requisitar(`/matriculas/${id}`, {
-        method: "DELETE",
-        signal
-      });
+
+      return requisitar(
+        `/matriculas/${id}`,
+        {
+          method: "DELETE",
+          signal
+        }
+      );
     }
+
   };
 }

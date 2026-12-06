@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Icone } from "./Icon.jsx";
 
 const baseEntrada = "w-full bg-transparent outline-none placeholder:text-muted disabled:text-muted";
@@ -67,10 +69,39 @@ export function CaixaSelecao({ checked: marcado, onChange: aoAlterar, children: 
   );
 }
 
-export function Alternador({ checked: marcado, onChange: aoAlterar, label: rotulo }) {
+export function Alternador({ checked: marcado, onChange: aoAlterar, label: rotulo, disabled: desabilitado = false, describedBy: descricaoId }) {
   return (
-    <button type="button" role="switch" aria-checked={marcado} aria-label={rotulo} onClick={() => aoAlterar(!marcado)} className={`relative h-7 w-12 shrink-0 rounded-full transition focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 ${marcado ? "bg-brand" : "bg-field"}`}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(marcado)}
+      aria-label={rotulo}
+      aria-describedby={descricaoId}
+      disabled={desabilitado}
+      onClick={() => !desabilitado && aoAlterar(!marcado)}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 ${marcado ? "bg-brand" : "bg-field"} ${desabilitado ? "cursor-not-allowed opacity-50" : ""}`}
+    >
       <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${marcado ? "left-[1.375rem]" : "left-0.5"}`} />
     </button>
+  );
+}
+
+export function LinhaAlternador({ label: rotulo, description: descricao, checked: marcado, onChange: aoAlterar, disabled: desabilitado = false, className: nomeClasse = "" }) {
+  const idDescricao = useId();
+
+  return (
+    <div className={`flex items-start justify-between gap-4 ${desabilitado ? "opacity-70" : ""} ${nomeClasse}`}>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-ink">{rotulo}</p>
+        {descricao && <p id={idDescricao} className="mt-1 text-xs leading-relaxed text-muted">{descricao}</p>}
+      </div>
+      <Alternador
+        checked={marcado}
+        onChange={aoAlterar}
+        label={rotulo}
+        disabled={desabilitado}
+        describedBy={descricao ? idDescricao : undefined}
+      />
+    </div>
   );
 }

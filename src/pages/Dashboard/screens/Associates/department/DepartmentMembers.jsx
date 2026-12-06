@@ -8,14 +8,18 @@ import ModalAdicionarMembro from "./AddMemberModal.jsx";
 
 // ---------- Departamento ----------
 // Único perfil que adiciona/remove inscritos: aprova solicitações, coloca em lista de espera ou adiciona pela lista completa.
-export default function MembrosDepartamento({ account: conta }) {
+export default function MembrosDepartamento({
+  account: conta,
+  departmentOverride = null
+}) {
   const { state: dadosAplicacao, save: salvar, notify: notificar, toast: aviso, confirm: confirmar } = usarArmazenamento();
   const usuario = usarUsuario(conta);
   const [consulta, definirConsulta] = useState("");
   const [aba, definirAba] = useState("enrolled");
   const [adicionando, definirAdicionando] = useState(false);
   const [exportando, definirExportando] = useState(false);
-  const departamento = usuario.department;
+  const departamento =
+  departmentOverride || usuario.department;
   if (!departamento) return <Cartao><EstadoVazio icon="groups" title="Departamento não encontrado" /></Cartao>;
 
   const membros = membrosDe(dadosAplicacao, departamento.id);
