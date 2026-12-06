@@ -39,7 +39,7 @@ function ModalAnalise({ item, aoFechar, aoRevisar, ocupado }) {
   </Modal>;
 }
 
-export default function PainelReembolsos() {
+export default function PainelReembolsos({ filtroInicial = "Todos" } = {}) {
   const { requisitar } = usarAutenticacao();
   const { toast: aviso } = usarArmazenamento();
   const api = useMemo(() => criarServicoReembolsos(requisitar), [requisitar]);
@@ -48,7 +48,7 @@ export default function PainelReembolsos() {
   const [salvando, definirSalvando] = useState(false);
   const [erro, definirErro] = useState("");
   const [idEmAnalise, definirIdEmAnalise] = useState(null);
-  const [filtro, definirFiltro] = useState("Todos");
+  const [filtro, definirFiltro] = useState(filtroInicial);
 
   const carregar = useCallback(async (signal) => {
     const resultado = await api.listar({ signal });

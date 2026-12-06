@@ -29,9 +29,13 @@ export default function PagamentosDER({ api, onChange }) {
   const atualizar = useCallback(async () => {
     setCarregando(true);
     try {
-      const [pagamentos, departamentos] = await Promise.all([api.pagamentos(), api.pagamentosDepartamento()]);
-      setAnuidades(pagamentos);
-      setMensalidades(departamentos);
+      const [pagamentos, departamentos] = await Promise.allSettled([api.pagamentos(), api.pagamentosDepartamento()]);
+      if (pagamentos.status === "fulfilled") setAnuidades(pagamentos.value);
+      if (departamentos.status === "fulfilled") setMensalidades(departamentos.value);
+      if (pagamentos.status === "rejected" || departamentos.status === "rejected") {
+        const falha = pagamentos.status === "rejected" ? pagamentos.reason : departamentos.reason;
+        throw falha;
+      }
       setErro("");
     } finally { setCarregando(false); }
   }, [api]);

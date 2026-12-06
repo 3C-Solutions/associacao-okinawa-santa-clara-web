@@ -19,7 +19,7 @@ function Resumo({ label, value, detail, principal, tone = "text-muted" }) {
   </Cartao>;
 }
 
-export default function Financas() {
+export default function Financas({ abaFinanceiro } = {}) {
   const { requisitar, podeAcessar } = usarAutenticacao();
   const { toast: aviso, confirm: confirmar } = usarArmazenamento();
   const api = useMemo(() => criarServicoFinanceiro(requisitar), [requisitar]);
@@ -31,13 +31,16 @@ export default function Financas() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
-  const [aba, setAba] = useState("ledger");
+  const [aba, setAba] = useState(abaFinanceiro ?? "ledger");
   const [exportando, setExportando] = useState(false);
   const opcoesAbas = [{ value: "ledger", label: "Lançamentos" }, { value: "payments", label: "Verificar pagamentos" }, { value: "refunds", label: "Reembolsos" }];
   const [formulario, setFormulario] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const operacaoEmCurso = useRef(false);
-  const [filtros, setFiltros] = useState({ q: "", status: "Todos", type: "Todos", period: "Este ano" });
+  const [filtros, setFiltros] = useState({
+    q: "", status: abaFinanceiro === "ledger" ? "Pendente" : "Todos", type: "Todos",
+    period: abaFinanceiro === "ledger" ? "Todos" : "Este ano",
+  });
   const atualizar = useCallback(() => setVersao((valor) => valor + 1), []);
   useEffect(() => {
     if (!permitido) return undefined;
@@ -124,7 +127,8 @@ export default function Financas() {
     { key: "status", label: "Status", render: (item) => item.id.startsWith("ENT-") && item.status === "Pago" ? <span className="text-sm font-semibold text-success">Recebido</span> : <SeloStatus status={item.status} /> },
   ];
   if (!permitido) return <EstadoVazio icon="wallet" title="Sem acesso ao Financeiro">Seu perfil não tem permissão para consultar esta tela.</EstadoVazio>;
-  if (aba === "refunds") return <div className="space-y-6"><Abas value={aba} onChange={setAba} options={opcoesAbas} /><PainelReembolsos /></div>;
+  if (aba === "refunds") return <div className="space-y-6"><Abas value={aba} onChange={setAba} options={opcoesAbas} /><PainelReembolsos filtroInicial={abaFinanceiro === "refunds" ? "Pendentes" : "Todos"} /></div>;
+  if (aba === "payments" && !dashboard && erro) return <div className="space-y-6"><Abas value={aba} onChange={setAba} options={opcoesAbas} /><PagamentosDER api={api} onChange={atualizar} /></div>;
   if (carregando && !dashboard) return <div className="space-y-6"><Abas value={aba} onChange={setAba} options={opcoesAbas} /><Cartao className="p-8"><p role="status" className="text-sm text-muted">Carregando resumo e lançamentos financeiros...</p></Cartao></div>;
   if (!dashboard) return <div className="space-y-6"><Abas value={aba} onChange={setAba} options={opcoesAbas} /><Cartao className="space-y-4 p-6"><p role="alert" className="text-danger">{erro || "Não foi possível carregar o financeiro."}</p><Botao onClick={atualizar}>Tentar novamente</Botao></Cartao></div>;
   const resumo = dashboard.resumo;

@@ -61,6 +61,219 @@ async function autenticar(page) {
   await expect(page.getByText("Seu acesso à plataforma está confirmado.")).toBeVisible();
 }
 
+test.describe("indicadores da Diretoria", () => {
+  const contextoDiretoria = {
+    ...contextoAdmin,
+    usuario: { ...contextoAdmin.usuario, funcaoSistema: { id: 9100, nome: "Diretoria" } },
+  };
+  const rotaDashboard = "**/api/financeiro/dashboard?*";
+  const rotaFamilias = "**/api/familias";
+  const rotaDepartamentos = "**/api/departamentos";
+
+  test.beforeEach(async ({ page }) => {
+    await prepararApi(page);
+    await page.route("**/api/noticias?*", (route) => route.fulfill({ json: { itens: [], pagina: 0, totalPaginas: 0 } }));
+  });
+
+  test("repete a consulta após erro e atualiza o saldo ao voltar ao Início", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    let indisponivel = true;
+    let saldoMensal = 0;
+    await page.route(rotaDashboard, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: { resumo: {
+        saldoMensal, saldoAnual: 0, entradasAnuais: 0, saidasAnuais: 0, variacaoMensal: null,
+      }, lancamentos: [] } }));
+
+    await autenticar(page);
+    const saldo = page.getByRole("button", { name: /Saldo do mês/ });
+    const erroSaldo = page.getByRole("alert").filter({ hasText: "Saldo indisponível" });
+    await expect(erroSaldo).toBeVisible();
+    indisponivel = false;
+    await erroSaldo.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    await expect(saldo).toContainText("R$ 0,00");
+    await expect(saldo).toContainText("Entradas e saídas equilibradas");
+
+    saldoMensal = -125.5;
+    await saldo.click();
+    await expect(page.getByRole("heading", { name: "Financeiro", exact: true })).toBeVisible();
+    await expect(page.getByText("-R$ 125,50", { exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true }).click();
+    await expect(saldo).toContainText("-R$ 125,50");
+    await expect(saldo).toContainText("Saídas acima das entradas");
+  });
+
+  test("oculta o cartão e dispensa a consulta sem permissão financeira", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_FINANCEIRO"),
+    } }));
+    const consultas = [];
+    for (const caminho of [rotaDashboard, "**/api/financeiro/pagamentos", "**/api/financeiro/pagamentos-departamento", "**/api/reembolsos"]) {
+      await page.route(caminho, (route) => {
+        consultas.push(route.request().url());
+        return route.fulfill({ status: 403 });
+      });
+    }
+
+    await autenticar(page);
+    await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Saldo do mês", { exact: true })).toHaveCount(0);
+    expect(consultas).toEqual([]);
+  });
+
+  test("abre pendências na aba certa e apresenta falhas de consulta por fonte", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    let statusLancamento = "Pendente";
+    let falhaAnuidades = true;
+    await page.route(rotaDashboard, (route) => route.fulfill({ json: {
+      resumo: { saldoMensal: 0, saldoAnual: 0, entradasAnuais: 0, saidasAnuais: 0, variacaoMensal: null },
+      lancamentos: [{ id: "ENT-7", data: "2020-01-01", descricao: "Doação antiga", categoria: "Doações", tipo: "ENTRADA", valor: 20, status: statusLancamento }],
+    } }));
+    await page.route("**/api/financeiro/entradas/7/confirmar", (route) => {
+      expect(route.request().method()).toBe("PATCH");
+      statusLancamento = "Confirmado";
+      return route.fulfill({ status: 204 });
+    });
+    await page.route("**/api/financeiro/pagamentos", (route) => falhaAnuidades
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: [{ idPagamento: 13, fkFamilia: 2, fkAnuidade: 4, status: "Pendente", dtPagamento: null }] }));
+    await page.route("**/api/financeiro/pagamentos-departamento", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/reembolsos", (route) => route.fulfill({ json: [{
+      id: 5, solicitante: "Marina", motivo: "Compra de materiais", valor: 10, dataSolicitacao: "2021-01-01", status: "Pendente",
+    }] }));
+
+    await autenticar(page);
+    const voltar = page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true });
+    const lancamento = page.getByRole("button", { name: /Lançamento pendente: Doação antiga/ });
+    const reembolso = page.getByRole("button", { name: /Analisar reembolso: Marina/ });
+    const pagamento = page.getByRole("button", { name: /Verificar anuidade: Família 2/ });
+    const falha = page.getByRole("alert").filter({ hasText: "Falha ao consultar anuidades." });
+    await expect(falha).toBeVisible();
+    await expect(lancamento).toBeVisible();
+    await expect(reembolso).toBeVisible();
+    falhaAnuidades = false;
+    await falha.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    await expect(pagamento).toBeVisible();
+
+    await lancamento.click();
+    const confirmarEntrada = page.getByRole("button", { name: "Confirmar entrada", exact: true });
+    await expect(confirmarEntrada).toBeVisible();
+    await confirmarEntrada.click();
+    await expect(page.getByText("Lançamento confirmado", { exact: true })).toBeVisible();
+    await voltar.click();
+    await expect(reembolso).toBeVisible();
+    await expect(lancamento).toHaveCount(0);
+
+    await reembolso.click();
+    await expect(page.getByRole("button", { name: "Pendentes", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await voltar.click();
+    await pagamento.click();
+    await expect(page.getByText(/Registro #13/)).toBeVisible();
+  });
+
+  test("conta famílias a partir da API após falha e após um cadastro", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    const familias = [];
+    let indisponivel = true;
+    await page.route(rotaFamilias, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: familias }));
+    await page.route("https://viacep.com.br/ws/01001000/json/", (route) => route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { logradouro: "Praça da Sé", bairro: "Sé", localidade: "São Paulo", uf: "SP" },
+    }));
+    await page.route("**/api/familias/com-endereco", (route) => {
+      const { nome, endereco } = route.request().postDataJSON();
+      const familia = { id: 1, nome, endereco: { id: 1, ...endereco } };
+      familias.push(familia);
+      return route.fulfill({ status: 201, json: familia });
+    });
+
+    await autenticar(page);
+    const erro = page.getByRole("alert").filter({ hasText: "Total indisponível" });
+    await expect(erro).toBeVisible();
+    indisponivel = false;
+    await erro.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    const cartao = page.getByRole("button", { name: /Famílias associadas/ });
+    await expect(cartao).toHaveAccessibleName("Famílias associadas 0 Abrir Famílias");
+    await cartao.click();
+    await expect(page.getByText("0 famílias encontradas.")).toBeVisible();
+    await page.getByRole("button", { name: "Nova família" }).click();
+    const formulario = page.getByRole("dialog", { name: "Nova família" });
+    await formulario.getByLabel("Sobrenome da família").fill("Takara");
+    await formulario.getByPlaceholder("00000-000").fill("01001000");
+    await expect(formulario.getByPlaceholder("Rua, avenida…")).toHaveValue("Praça da Sé");
+    await formulario.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByText("1 família encontrada.")).toBeVisible();
+    await page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true }).click();
+    await expect(cartao).toHaveAccessibleName("Famílias associadas 1 Abrir Famílias");
+  });
+
+  test("oculta o cartão e dispensa a consulta sem a permissão de famílias", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_FAMILIAS"),
+    } }));
+    const consultas = [];
+    await page.route(rotaFamilias, (route) => {
+      consultas.push(route.request().url());
+      return route.fulfill({ status: 403 });
+    });
+
+    await autenticar(page);
+    await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Famílias associadas", { exact: true })).toHaveCount(0);
+    expect(consultas).toEqual([]);
+  });
+
+  test("distingue ativos de cadastrados e atualiza o cartão após desativar um departamento", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    const eisa = { id: 1, nome: "Eisa", ativo: true };
+    const departamentos = [eisa, { id: 2, nome: "Odori", ativo: true }, { id: 3, nome: "Sanshin", ativo: false }];
+    let indisponivel = true;
+    await page.route(rotaDepartamentos, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: departamentos }));
+    await page.route("**/api/departamentos/1", (route) => {
+      expect(route.request().method()).toBe("PUT");
+      eisa.ativo = false;
+      return route.fulfill({ json: eisa });
+    });
+
+    await autenticar(page);
+    const erro = page.getByRole("alert").filter({ hasText: "Total indisponível" });
+    await expect(erro).toBeVisible();
+    indisponivel = false;
+    await erro.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    const cartao = page.getByRole("button", { name: /Departamentos ativos/ });
+    await expect(cartao).toHaveAccessibleName("Departamentos ativos 2 3 cadastrados Abrir Departamentos");
+    await cartao.click();
+    const eisaNaLista = page.getByRole("heading", { name: "Eisa", exact: true }).locator("../../..");
+    await eisaNaLista.getByRole("switch", { name: "Desativar" }).click();
+    await expect(eisaNaLista.getByRole("switch", { name: "Ativar", exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true }).click();
+    await expect(cartao).toHaveAccessibleName("Departamentos ativos 1 3 cadastrados Abrir Departamentos");
+  });
+
+  test("oculta o cartão e dispensa a consulta sem a permissão de departamentos", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_DEPARTAMENTOS"),
+    } }));
+    const consultas = [];
+    await page.route(rotaDepartamentos, (route) => {
+      consultas.push(route.request().url());
+      return route.fulfill({ status: 403 });
+    });
+
+    await autenticar(page);
+    await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Departamentos ativos", { exact: true })).toHaveCount(0);
+    expect(consultas).toEqual([]);
+  });
+});
+
 test("percorre as áreas principais do painel sem ações destrutivas", async ({ page }) => {
   await prepararApi(page);
   await autenticar(page);
