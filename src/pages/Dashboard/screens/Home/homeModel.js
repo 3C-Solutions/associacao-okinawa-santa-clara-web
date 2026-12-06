@@ -12,7 +12,6 @@ const lista = (valor) => Array.isArray(valor) ? valor : [];
 export function criarModeloHome(dados = {}, hoje = hojeISO()) {
   const reservas = lista(dados.reservations).filter((item) => item.status === "Pendente");
   const transacoes = lista(dados.transactions).filter((item) => item.scope === "assoc");
-  const departamentos = lista(dados.departments);
   const eventosAgenda = lista(dados.events);
   const tarefas = [];
 
@@ -37,8 +36,6 @@ export function criarModeloHome(dados = {}, hoje = hojeISO()) {
 
   return {
     reservasPendentes: reservas.length,
-    departamentosAtivos: departamentos.filter((item) => item.active).length,
-    departamentosTotal: departamentos.length,
     tarefas: tarefas.slice(0, 5),
     eventos: eventosAgenda.filter((item) => item.date >= hoje)
       .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4),

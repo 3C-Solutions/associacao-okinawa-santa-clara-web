@@ -8,6 +8,7 @@ import ListaResumo from "@/pages/Dashboard/components/SummaryList.jsx";
 import ModalArtigo from "@/pages/Dashboard/screens/News/ArticleModal.jsx";
 import CartaoNoticia from "@/pages/Dashboard/screens/News/NewsCards.jsx";
 import { usarRecursoApi } from "@/hooks/useApiResource.js";
+import { criarServicoDepartamentos } from "@/services/departamentos.js";
 import { criarServicoFamilias } from "@/services/familias.js";
 import { criarServicoFinanceiro } from "@/services/financeiroApi.js";
 import { GERENCIAR_NOTICIAS, criarServicoNoticias } from "@/services/noticias.js";
@@ -31,14 +32,14 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
 
   return (
     <div className="space-y-6">
-      <p role="note" className="text-sm text-muted">Os indicadores de reservas e departamentos, as tarefas e a agenda exibem dados de demonstração.</p>
+      <p role="note" className="text-sm text-muted">As reservas, as tarefas e a agenda exibem dados de demonstração.</p>
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <div className="grid gap-5 sm:grid-cols-2">
             {podeAcessar("TELA_FINANCEIRO") && <SaldoDoMes hoje={hoje} aoAbrir={acao("finance")} />}
             <Metrica label="Reservas pendentes" value={String(modelo.reservasPendentes)} trend={modelo.reservasPendentes ? "Aguardando autorização" : "Nenhuma pendência"} tone={modelo.reservasPendentes ? "danger" : "success"} onClick={acao("agenda")} />
             {podeAcessar("TELA_FAMILIAS") && <FamiliasAssociadas aoAbrir={acao("families")} />}
-            <Metrica label="Departamentos ativos" value={String(modelo.departamentosAtivos)} trend={`${modelo.departamentosTotal} cadastrados`} tone="muted" onClick={acao("departments")} />
+            {podeAcessar("TELA_DEPARTAMENTOS") && <DepartamentosAtivos aoAbrir={acao("departments")} />}
           </div>
           <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
           <NoticiasRecentes key={escopoNoticias} aoVerTodas={acao("news")} />
@@ -90,6 +91,24 @@ function FamiliasAssociadas({ aoAbrir }) {
   }
 
   return <Metrica label="Famílias associadas" value={String(familias.length)} onClick={aoAbrir} actionLabel="Abrir Famílias" />;
+}
+
+function DepartamentosAtivos({ aoAbrir }) {
+  const { requisitar } = usarAutenticacao();
+  const servico = useMemo(() => criarServicoDepartamentos(requisitar), [requisitar]);
+  const { dados: departamentos, carregando, recarregar } = usarRecursoApi(servico.listar);
+
+  if (departamentos === null) {
+    return (
+      <EstadoMetrica titulo="Departamentos ativos" carregando={carregando} mensagemCarregando="Carregando departamentos…"
+        mensagemErro="Total indisponível" recarregar={recarregar} aoAbrir={aoAbrir} rotuloAcao="Abrir Departamentos" />
+    );
+  }
+
+  const ativos = departamentos.filter((departamento) => departamento.active === true).length;
+  const total = departamentos.length;
+  return <Metrica label="Departamentos ativos" value={String(ativos)} trend={`${total} ${total === 1 ? "cadastrado" : "cadastrados"}`}
+    tone="muted" onClick={aoAbrir} actionLabel="Abrir Departamentos" />;
 }
 
 function EstadoMetrica({ titulo, carregando, mensagemCarregando, mensagemErro, recarregar, aoAbrir, rotuloAcao }) {

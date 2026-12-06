@@ -165,8 +165,9 @@ somente na home genérica das outras funções.
 
 O cartão Saldo do mês consulta o resumo do Financeiro para o mês atual e exige
 `TELA_FINANCEIRO`. O cartão Famílias associadas conta os registros de `GET /familias`
-para contas com `TELA_FAMILIAS`. Reservas, departamentos, pendências e eventos usam
-exemplos de `criarDadosIniciais()`.
+para contas com `TELA_FAMILIAS`. O cartão Departamentos ativos consulta `GET /departamentos`
+para contas com `TELA_DEPARTAMENTOS` e mostra o total de ativos e cadastrados. Reservas,
+pendências e eventos usam exemplos de `criarDadosIniciais()`.
 A seção Notícias consulta as duas publicações mais recentes que a conta pode ler.
 O modal consulta o detalhe e, quando houver capa, carrega a imagem com a sessão
 autenticada.

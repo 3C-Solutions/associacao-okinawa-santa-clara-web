@@ -68,6 +68,7 @@ test.describe("indicadores da Diretoria", () => {
   };
   const rotaDashboard = "**/api/financeiro/dashboard?*";
   const rotaFamilias = "**/api/familias";
+  const rotaDepartamentos = "**/api/departamentos";
 
   test.beforeEach(async ({ page }) => {
     await prepararApi(page);
@@ -171,6 +172,52 @@ test.describe("indicadores da Diretoria", () => {
     await autenticar(page);
     await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
     await expect(page.getByText("Famílias associadas", { exact: true })).toHaveCount(0);
+    expect(consultas).toEqual([]);
+  });
+
+  test("distingue ativos de cadastrados e atualiza o cartão após desativar um departamento", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    const eisa = { id: 1, nome: "Eisa", ativo: true };
+    const departamentos = [eisa, { id: 2, nome: "Odori", ativo: true }, { id: 3, nome: "Sanshin", ativo: false }];
+    let indisponivel = true;
+    await page.route(rotaDepartamentos, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: departamentos }));
+    await page.route("**/api/departamentos/1", (route) => {
+      expect(route.request().method()).toBe("PUT");
+      eisa.ativo = false;
+      return route.fulfill({ json: eisa });
+    });
+
+    await autenticar(page);
+    const erro = page.getByRole("alert").filter({ hasText: "Total indisponível" });
+    await expect(erro).toBeVisible();
+    indisponivel = false;
+    await erro.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    const cartao = page.getByRole("button", { name: /Departamentos ativos/ });
+    await expect(cartao).toHaveAccessibleName("Departamentos ativos 2 3 cadastrados Abrir Departamentos");
+    await cartao.click();
+    const eisaNaLista = page.getByRole("heading", { name: "Eisa", exact: true }).locator("../../..");
+    await eisaNaLista.getByRole("switch", { name: "Desativar" }).click();
+    await expect(eisaNaLista.getByRole("switch", { name: "Ativar", exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true }).click();
+    await expect(cartao).toHaveAccessibleName("Departamentos ativos 1 3 cadastrados Abrir Departamentos");
+  });
+
+  test("oculta o cartão e dispensa a consulta sem a permissão de departamentos", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_DEPARTAMENTOS"),
+    } }));
+    const consultas = [];
+    await page.route(rotaDepartamentos, (route) => {
+      consultas.push(route.request().url());
+      return route.fulfill({ status: 403 });
+    });
+
+    await autenticar(page);
+    await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Departamentos ativos", { exact: true })).toHaveCount(0);
     expect(consultas).toEqual([]);
   });
 });
