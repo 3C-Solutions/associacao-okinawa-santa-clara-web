@@ -61,12 +61,13 @@ async function autenticar(page) {
   await expect(page.getByText("Seu acesso à plataforma está confirmado.")).toBeVisible();
 }
 
-test.describe("saldo do mês na Diretoria", () => {
+test.describe("indicadores da Diretoria", () => {
   const contextoDiretoria = {
     ...contextoAdmin,
     usuario: { ...contextoAdmin.usuario, funcaoSistema: { id: 9100, nome: "Diretoria" } },
   };
   const rotaDashboard = "**/api/financeiro/dashboard?*";
+  const rotaFamilias = "**/api/familias";
 
   test.beforeEach(async ({ page }) => {
     await prepararApi(page);
@@ -115,6 +116,61 @@ test.describe("saldo do mês na Diretoria", () => {
     await autenticar(page);
     await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
     await expect(page.getByText("Saldo do mês", { exact: true })).toHaveCount(0);
+    expect(consultas).toEqual([]);
+  });
+
+  test("conta famílias a partir da API após falha e após um cadastro", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    const familias = [];
+    let indisponivel = true;
+    await page.route(rotaFamilias, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: familias }));
+    await page.route("https://viacep.com.br/ws/01001000/json/", (route) => route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { logradouro: "Praça da Sé", bairro: "Sé", localidade: "São Paulo", uf: "SP" },
+    }));
+    await page.route("**/api/familias/com-endereco", (route) => {
+      const { nome, endereco } = route.request().postDataJSON();
+      const familia = { id: 1, nome, endereco: { id: 1, ...endereco } };
+      familias.push(familia);
+      return route.fulfill({ status: 201, json: familia });
+    });
+
+    await autenticar(page);
+    const erro = page.getByRole("alert").filter({ hasText: "Total indisponível" });
+    await expect(erro).toBeVisible();
+    indisponivel = false;
+    await erro.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    const cartao = page.getByRole("button", { name: /Famílias associadas/ });
+    await expect(cartao).toHaveAccessibleName("Famílias associadas 0 Abrir Famílias");
+    await cartao.click();
+    await expect(page.getByText("0 famílias encontradas.")).toBeVisible();
+    await page.getByRole("button", { name: "Nova família" }).click();
+    const formulario = page.getByRole("dialog", { name: "Nova família" });
+    await formulario.getByLabel("Sobrenome da família").fill("Takara");
+    await formulario.getByPlaceholder("00000-000").fill("01001000");
+    await expect(formulario.getByPlaceholder("Rua, avenida…")).toHaveValue("Praça da Sé");
+    await formulario.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByText("1 família encontrada.")).toBeVisible();
+    await page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true }).click();
+    await expect(cartao).toHaveAccessibleName("Famílias associadas 1 Abrir Famílias");
+  });
+
+  test("oculta o cartão e dispensa a consulta sem a permissão de famílias", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_FAMILIAS"),
+    } }));
+    const consultas = [];
+    await page.route(rotaFamilias, (route) => {
+      consultas.push(route.request().url());
+      return route.fulfill({ status: 403 });
+    });
+
+    await autenticar(page);
+    await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByText("Famílias associadas", { exact: true })).toHaveCount(0);
     expect(consultas).toEqual([]);
   });
 });

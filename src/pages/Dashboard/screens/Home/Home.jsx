@@ -8,6 +8,7 @@ import ListaResumo from "@/pages/Dashboard/components/SummaryList.jsx";
 import ModalArtigo from "@/pages/Dashboard/screens/News/ArticleModal.jsx";
 import CartaoNoticia from "@/pages/Dashboard/screens/News/NewsCards.jsx";
 import { usarRecursoApi } from "@/hooks/useApiResource.js";
+import { criarServicoFamilias } from "@/services/familias.js";
 import { criarServicoFinanceiro } from "@/services/financeiroApi.js";
 import { GERENCIAR_NOTICIAS, criarServicoNoticias } from "@/services/noticias.js";
 import { criarModeloHome } from "./homeModel.js";
@@ -30,13 +31,13 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
 
   return (
     <div className="space-y-6">
-      <p role="note" className="text-sm text-muted">Os indicadores de reservas, famílias e departamentos, as tarefas e a agenda exibem dados de demonstração.</p>
+      <p role="note" className="text-sm text-muted">Os indicadores de reservas e departamentos, as tarefas e a agenda exibem dados de demonstração.</p>
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <div className="grid gap-5 sm:grid-cols-2">
             {podeAcessar("TELA_FINANCEIRO") && <SaldoDoMes hoje={hoje} aoAbrir={acao("finance")} />}
             <Metrica label="Reservas pendentes" value={String(modelo.reservasPendentes)} trend={modelo.reservasPendentes ? "Aguardando autorização" : "Nenhuma pendência"} tone={modelo.reservasPendentes ? "danger" : "success"} onClick={acao("agenda")} />
-            <Metrica label="Famílias associadas" value={String(modelo.familias)} trend={`${modelo.pessoas} pessoas no total`} tone="muted" onClick={acao("families")} actionLabel="Abrir Famílias (dados reais)" />
+            {podeAcessar("TELA_FAMILIAS") && <FamiliasAssociadas aoAbrir={acao("families")} />}
             <Metrica label="Departamentos ativos" value={String(modelo.departamentosAtivos)} trend={`${modelo.departamentosTotal} cadastrados`} tone="muted" onClick={acao("departments")} />
           </div>
           <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
@@ -65,20 +66,8 @@ function SaldoDoMes({ hoje, aoAbrir }) {
 
   if (saldo === null) {
     return (
-      <Cartao className="overflow-hidden">
-        <div className="border-l-4 border-accent p-6">
-          <p className="text-sm font-semibold text-muted">Saldo do mês</p>
-          {carregando ? (
-            <p role="status" className="mt-2 text-sm text-muted">Carregando saldo…</p>
-          ) : (
-            <>
-              <p role="alert" className="mt-2 text-sm text-danger">Saldo indisponível</p>
-              <Botao variant="outline" className="mt-3" onClick={recarregar}>Tentar novamente</Botao>
-            </>
-          )}
-          {aoAbrir && <Botao variant="ghost" className="mt-2" onClick={aoAbrir}>Abrir Financeiro</Botao>}
-        </div>
-      </Cartao>
+      <EstadoMetrica titulo="Saldo do mês" carregando={carregando} mensagemCarregando="Carregando saldo…"
+        mensagemErro="Saldo indisponível" recarregar={recarregar} aoAbrir={aoAbrir} rotuloAcao="Abrir Financeiro" />
     );
   }
 
@@ -86,6 +75,40 @@ function SaldoDoMes({ hoje, aoAbrir }) {
     : saldo > 0 ? "Entradas acima das saídas" : "Saídas acima das entradas";
   const tom = saldo === 0 ? "muted" : saldo > 0 ? "success" : "danger";
   return <Metrica label="Saldo do mês" value={formatarMoeda(saldo)} trend={tendencia} tone={tom} onClick={aoAbrir} actionLabel="Abrir Financeiro" />;
+}
+
+function FamiliasAssociadas({ aoAbrir }) {
+  const { requisitar } = usarAutenticacao();
+  const servico = useMemo(() => criarServicoFamilias(requisitar), [requisitar]);
+  const { dados: familias, carregando, recarregar } = usarRecursoApi(servico.listar);
+
+  if (familias === null) {
+    return (
+      <EstadoMetrica titulo="Famílias associadas" carregando={carregando} mensagemCarregando="Carregando famílias…"
+        mensagemErro="Total indisponível" recarregar={recarregar} aoAbrir={aoAbrir} rotuloAcao="Abrir Famílias" />
+    );
+  }
+
+  return <Metrica label="Famílias associadas" value={String(familias.length)} onClick={aoAbrir} actionLabel="Abrir Famílias" />;
+}
+
+function EstadoMetrica({ titulo, carregando, mensagemCarregando, mensagemErro, recarregar, aoAbrir, rotuloAcao }) {
+  return (
+    <Cartao className="overflow-hidden">
+      <div className="border-l-4 border-accent p-6">
+        <p className="text-sm font-semibold text-muted">{titulo}</p>
+        {carregando ? (
+          <p role="status" className="mt-2 text-sm text-muted">{mensagemCarregando}</p>
+        ) : (
+          <>
+            <p role="alert" className="mt-2 text-sm text-danger">{mensagemErro}</p>
+            <Botao variant="outline" className="mt-3" onClick={recarregar}>Tentar novamente</Botao>
+          </>
+        )}
+        {aoAbrir && <Botao variant="ghost" className="mt-2" onClick={aoAbrir}>{rotuloAcao}</Botao>}
+      </div>
+    </Cartao>
+  );
 }
 
 function NoticiasRecentes({ aoVerTodas }) {

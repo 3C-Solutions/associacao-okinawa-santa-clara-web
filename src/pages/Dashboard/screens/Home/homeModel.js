@@ -37,8 +37,6 @@ export function criarModeloHome(dados = {}, hoje = hojeISO()) {
 
   return {
     reservasPendentes: reservas.length,
-    familias: lista(dados.families).length,
-    pessoas: lista(dados.associates).reduce((total, item) => total + 1 + lista(item.dependents).length, 0),
     departamentosAtivos: departamentos.filter((item) => item.active).length,
     departamentosTotal: departamentos.length,
     tarefas: tarefas.slice(0, 5),
