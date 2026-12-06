@@ -164,15 +164,17 @@ No celular, os blocos ficam empilhados. Os cartões Sua conta e Seus acessos fic
 somente na home genérica das outras funções.
 
 O cartão Saldo do mês consulta o resumo do Financeiro para o mês atual e exige
-`TELA_FINANCEIRO`. Reservas, famílias, departamentos, pendências e eventos usam
-exemplos de `criarDadosIniciais()`.
+`TELA_FINANCEIRO`. O cartão Famílias associadas conta os registros de `GET /familias`
+para contas com `TELA_FAMILIAS`. O cartão Departamentos ativos consulta `GET /departamentos`
+para contas com `TELA_DEPARTAMENTOS` e mostra o total de ativos e cadastrados.
+A seção Tarefas e pendências mostra até cinco lançamentos, pagamentos e reembolsos
+pendentes para contas com `TELA_FINANCEIRO`. Cada item abre a aba correspondente
+do Financeiro. As tarefas de reserva e os eventos usam exemplos de `criarDadosIniciais()`.
 A seção Notícias consulta as duas publicações mais recentes que a conta pode ler.
 O modal consulta o detalhe e, quando houver capa, carrega a imagem com a sessão
 autenticada.
 
 Os atalhos acompanham as telas comuns e os módulos liberados para a conta.
-A tela Famílias utiliza a API e seu atalho indica **dados reais**.
-Pendências financeiras demonstrativas não abrem nem alteram registros reais.
 Alterações feitas nos demais módulos não modificam a instância de exemplos da Home.
 
 Verificação desta entrega: `npm run build`. Os testes preexistentes de Financeiro
