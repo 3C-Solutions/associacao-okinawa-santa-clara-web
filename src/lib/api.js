@@ -42,11 +42,15 @@ export function criarClienteApi({ baseUrl = import.meta.env?.VITE_API_URL || "/a
       });
       if (resposta.status < 200 || resposta.status >= 300) {
         let codigo = null;
+        let mensagem = mensagens[resposta.status] || "O serviço está indisponível. Tente novamente em instantes.";
         try {
           const dadosErro = JSON.parse(resposta.data);
           if (typeof dadosErro?.codigo === "string") codigo = dadosErro.codigo;
+          if (caminho.startsWith("/eventos") && typeof dadosErro?.mensagem === "string" && dadosErro.mensagem.trim()) {
+            mensagem = dadosErro.mensagem.trim();
+          }
         } catch { /* Proxies podem devolver um corpo sem JSON. */ }
-        throw new ErroApi(resposta.status, mensagens[resposta.status] || "O serviço está indisponível. Tente novamente em instantes.", codigo);
+        throw new ErroApi(resposta.status, mensagem, codigo);
       }
       if (statusEsperado !== undefined && resposta.status !== statusEsperado) {
         throw new ErroApi(502, "O serviço retornou uma resposta inesperada. Tente novamente.");

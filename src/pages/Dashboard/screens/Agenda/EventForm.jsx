@@ -30,6 +30,7 @@ export default function FormularioEvento({
     fkFamilia: "",
     fkDepartamento: "",
     ...evento,
+    tipoReservante: evento?.tipoReservante || "DIRETORIA",
   });
 
   const [reservantes, definirReservantes] = useState({
