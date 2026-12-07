@@ -38,7 +38,7 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
             <Metrica label="Famílias associadas" value={String(modelo.familias)} trend={`${modelo.pessoas} pessoas no total`} tone="muted" onClick={acao("families")} actionLabel="Abrir Famílias (dados reais)" />
             <Metrica label="Departamentos ativos" value={String(modelo.departamentosAtivos)} trend={`${modelo.departamentosTotal} cadastrados`} tone="muted" onClick={acao("departments")} />
           </div>
-          <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
+          <ListaResumo title="Notificação" rows={tarefas} empty="Tudo em dia por aqui." />
           <section aria-label="Notícias">
             <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-bold">Notícias</h2>{acao("news") && <Botao variant="ghost" className="min-h-9 px-3 text-sm" onClick={acao("news")}>Ver todas</Botao>}</div>
             {noticias.length === 0 ? <Cartao className="p-6 text-sm text-muted">Nenhuma notícia publicada.</Cartao> : (
