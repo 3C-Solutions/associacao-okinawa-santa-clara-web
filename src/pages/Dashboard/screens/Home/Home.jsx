@@ -48,25 +48,12 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
             {podeAcessar("TELA_FAMILIAS") && <FamiliasAssociadas aoAbrir={acao("families")} />}
             {podeAcessar("TELA_DEPARTAMENTOS") && <DepartamentosAtivos aoAbrir={acao("departments")} />}
           </div>
-          <ListaResumo title="Notificação" rows={tarefas} empty="Tudo em dia por aqui." />
-          <section aria-label="Notícias">
-            <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-bold">Notícias</h2>{acao("news") && <Botao variant="ghost" className="min-h-9 px-3 text-sm" onClick={acao("news")}>Ver todas</Botao>}</div>
-            {noticias.length === 0 ? <Cartao className="p-6 text-sm text-muted">Nenhuma notícia publicada.</Cartao> : (
-              <div className="space-y-4">
-                {noticias.map((item) => (
-                  <Cartao key={item.id} className="grid overflow-hidden sm:grid-cols-[1fr_12rem]">
-                    <div className="min-w-0 p-5">
-                      <Selo tone="info">{item.category}</Selo>
-                      <h3 className="mt-3 break-words text-lg font-bold">{item.title}</h3>
-                      <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">{item.body}</p>
-                      <button type="button" onClick={() => definirArtigoId(item.id)} className="mt-4 min-h-11 font-semibold text-brand hover:underline focus:outline-none focus:ring-2 focus:ring-brand">Ler notícia</button>
-                    </div>
-                    {item.image && <img src={item.image} alt="" className="h-full min-h-40 w-full object-cover" />}
-                  </Cartao>
-                ))}
-              </div>
-            )}
-          </section>
+          {acessoFinanceiro ? (
+            <PendenciasFinanceiras financeiro={financeiro} resumo={resumoFinanceiro} reservas={tarefas} acao={acao} />
+          ) : (
+            <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
+          )}
+          <NoticiasRecentes key={escopoNoticias} aoVerTodas={acao("news")} />
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-5">
           <ListaResumo title="Próximos eventos" rows={linhasEventos} onSeeAll={acao("agenda")} empty="Nenhum evento agendado." />
@@ -108,7 +95,7 @@ function PendenciasFinanceiras({ financeiro, resumo, reservas, acao }) {
   }).map((item) => ({ ...item, badge: <Selo tone="warning">Pendente</Selo>, onClick: acao("finance", item.aba) }));
 
   return (
-    <ListaResumo title="Tarefas e pendências" rows={[...tarefas, ...reservas]} empty={null}>
+    <ListaResumo title="Notificações" rows={[...tarefas, ...reservas]} empty={null}>
       {carregando && <p role="status" className="mb-3 text-sm text-muted">Carregando pendências financeiras…</p>}
       {falhas.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
