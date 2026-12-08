@@ -4,14 +4,17 @@ import { Icone, Titulo } from "@/components/ui";
 import GrupoNavegacao from "./components/NavGroup.jsx";
 import BotaoNavegacaoIcone from "./components/IconNavButton.jsx";
 import TelaPrototipo from "./screens/Prototype/PrototypeScreen.jsx";
+import { usarPendenciasDepartamento } from "@/hooks/usePendenciasDepartamento.js";
 import { NAVEGACAO_PAINEL, filtrarNavegacao, listarTelas, resolverTela } from "./navigation.js";
 
 export default function Painel({ onLogout: aoSair }) {
   const { usuario, status, podeAcessar, atualizando } = usarAutenticacao();
   const [tela, definirTela] = useState("home");
+  const [abaFinanceiro, definirAbaFinanceiro] = useState(undefined);
   const [menuAberto, definirMenuAberto] = useState(false);
   const [grupoFlutuante, definirGrupoFlutuante] = useState(null);
-  const navegacao = filtrarNavegacao(NAVEGACAO_PAINEL, podeAcessar);
+  const pendenciasDepartamento = usarPendenciasDepartamento();
+  const navegacao = filtrarNavegacao(NAVEGACAO_PAINEL, podeAcessar, usuario);
   const telas = listarTelas(navegacao);
   // A resolução ocorre antes da renderização, inclusive no primeiro quadro após uma revogação.
   const atual = resolverTela(tela, telas);
@@ -30,8 +33,9 @@ export default function Painel({ onLogout: aoSair }) {
 
   if (status !== "autenticado" || !usuario || !atual) return null;
 
-  const navegar = (identificador) => {
+  const navegar = (identificador, aba) => {
     if (!telas.some((item) => item.id === identificador)) return;
+    definirAbaFinanceiro(identificador === "finance" ? aba : undefined);
     definirTela(identificador);
     definirGrupoFlutuante(null);
     definirMenuAberto(false);
@@ -78,9 +82,17 @@ export default function Painel({ onLogout: aoSair }) {
             {navegacao.map((item) => item.children ? (
               <GrupoNavegacao key={item.id} item={item} screen={telaAtiva} onNavigate={navegar} compacto={!menuAberto} grupoFlutuante={grupoFlutuante} definirGrupoFlutuante={definirGrupoFlutuante} />
             ) : menuAberto ? (
-              <button key={item.id} type="button" onClick={() => navegar(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-4 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-brand ${telaAtiva === item.id ? "bg-brand-soft text-brand" : "text-ink hover:bg-canvas"}`} aria-current={telaAtiva === item.id ? "page" : undefined}><Icone name={item.icon} />{item.label}</button>
+              <button key={item.id} type="button" onClick={() => navegar(item.id)} className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-4 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-brand ${telaAtiva === item.id ? "bg-brand-soft text-brand" : "text-ink hover:bg-canvas"}`} aria-current={telaAtiva === item.id ? "page" : undefined}>
+                <Icone name={item.icon} />
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.id === "departments" && pendenciasDepartamento > 0 && (
+                  <span className="grid min-w-5 place-items-center rounded-full bg-danger px-1.5 py-0.5 text-xs font-bold leading-none text-white" aria-label={`${pendenciasDepartamento} solicitações pendentes`}>
+                    {pendenciasDepartamento > 9 ? "9+" : pendenciasDepartamento}
+                  </span>
+                )}
+              </button>
             ) : (
-              <BotaoNavegacaoIcone key={item.id} pagina={item} ativo={telaAtiva === item.id} onNavigate={navegar} />
+              <BotaoNavegacaoIcone key={item.id} pagina={item} ativo={telaAtiva === item.id} onNavigate={navegar} badge={item.id === "departments" ? pendenciasDepartamento : 0} />
             ))}
           </nav>
         </div>
@@ -97,7 +109,7 @@ export default function Painel({ onLogout: aoSair }) {
           </div>
           {atual.prototipo
             ? <TelaPrototipo key={`${usuario.id}-${telaAtiva}`} screen={atual} navigate={navegar} />
-            : <Tela key={`${usuario.id}-${telaAtiva}`} screen={atual} screens={telas} navigate={navegar} />}
+            : <Tela key={`${usuario.id}-${telaAtiva}`} screen={atual} screens={telas} navigate={navegar} abaFinanceiro={abaFinanceiro} />}
         </main>
       </div>
     </div>

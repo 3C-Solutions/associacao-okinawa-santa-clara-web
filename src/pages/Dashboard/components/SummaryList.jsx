@@ -1,15 +1,16 @@
 import { Botao, Cartao, Icone } from "@/components/ui";
 
 // rows: [{ key, title, sub, badge, onClick }]
-export default function ListaResumo({ title: titulo, rows: linhas, onSeeAll: aoVerTudo, empty: vazio = "Nada por aqui." }) {
+export default function ListaResumo({ title: titulo, rows: linhas, onSeeAll: aoVerTudo, empty: vazio = "Nada por aqui.", children }) {
   return (
     <Cartao className="p-5 md:p-6">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-bold">{titulo}</h2>
         {aoVerTudo && <Botao variant="ghost" onClick={aoVerTudo} className="min-h-9 px-3 text-sm">Ver todos</Botao>}
       </div>
+      {children}
       {linhas.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">{vazio}</p>
+        vazio && <p className="py-6 text-center text-sm text-muted">{vazio}</p>
       ) : (
         <ul className="divide-y divide-divider">
           {linhas.map((linha) => (

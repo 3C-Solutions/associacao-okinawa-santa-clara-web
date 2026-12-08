@@ -1,91 +1,351 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+
+import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
+import { usarRecursoApi } from "@/hooks/useApiResource.js";
 import { formatarMoeda } from "@/lib/data.js";
-import { capacidadeDe, estaCompleto, abrirSolicitacao, pessoasDe, vagasRestantes } from "@/lib/people.js";
-import { usarArmazenamento, usarUsuario } from "@/store";
-import { Selo, Botao, Cartao, EstadoVazio, Icone, EntradaBusca } from "@/components/ui";
-import ModalSolicitacao from "./RequestModal.jsx";
 
-// ---------- Associado ----------
-// O associado responsável apenas SOLICITA a inscrição; quem aprova, coloca em lista de espera,
-// adiciona ou remove inscritos é o departamento.
-export default function DepartamentosMembro({ role: papel = "member", account: conta }) {
-  const { state: dadosAplicacao, save: salvar, notify: notificar, toast: aviso, confirm: confirmar } = usarArmazenamento();
-  const usuario = usarUsuario(conta);
-  const [matriculando, definirMatriculando] = useState(null);
-  const [consulta, definirConsulta] = useState("");
-  const associado = usuario.associate;
-  if (!associado) return <Cartao><EstadoVazio icon="person" title="Cadastro não encontrado" /></Cartao>;
-  const pessoas = pessoasDe(associado);
-  // o dependente solicita inscrição apenas para si mesmo
-  const solicitavel = papel === "dependent" ? pessoas.filter((parametro) => parametro.id === usuario.profile.personId) : pessoas;
-  const ativo = dadosAplicacao.departments.filter((dataValor) => dataValor.active);
-  const minhasSolicitacoes = (dadosAplicacao.enrollmentRequests || []).filter((resultado) => resultado.associateId === associado.id && (resultado.status === "Pendente" || resultado.status === "Lista de espera"));
-  const matriculado = ativo.filter((dataValor) => pessoas.some((parametro) => parametro.departmentIds.includes(dataValor.id)));
-  const comSolicitacao = ativo.filter((dataValor) => !matriculado.includes(dataValor) && minhasSolicitacoes.some((resultado) => resultado.departmentId === dataValor.id));
-  const outros = ativo.filter((dataValor) => !matriculado.includes(dataValor) && !comSolicitacao.includes(dataValor) && dataValor.name.toLowerCase().includes(consulta.trim().toLowerCase()));
+import { criarServicoDepartamentos } from "@/services/departamentos.js";
+import { criarServicoSolicitacoes } from "@/services/solicitacoesDepartamentos.js";
 
-  const enviarSolicitacoes = (departamento, identificadoresSelecionados) => {
-    const completo = estaCompleto(dadosAplicacao, departamento);
-    const criado = identificadoresSelecionados.map((identificador) => solicitavel.find((parametro) => parametro.id === identificador)).filter((parametro) => parametro && !parametro.departmentIds.includes(departamento.id) && !abrirSolicitacao(dadosAplicacao, departamento.id, parametro.id));
-    criado.forEach((parametro) => salvar("enrollmentRequests", { departmentId: departamento.id, associateId: associado.id, associateName: associado.name, personId: parametro.id, personName: parametro.name, relation: parametro.relation, status: completo ? "Lista de espera" : "Pendente", createdAt: new Date().toISOString() }));
-    if (criado.length) {
-      notificar("department", "Nova solicitação de inscrição", `${criado.map((parametro) => parametro.name).join(", ")} ${criado.length > 1 ? "solicitaram" : "solicitou"} inscrição em ${departamento.name}.`, "associates", { departmentId: departamento.id });
-      aviso(completo ? "Departamento lotado: você entrou na lista de espera" : "Solicitação enviada ao departamento");
+import {
+  Cartao,
+  Botao,
+  EstadoVazio,
+  Icone,
+  SeloStatus
+} from "@/components/ui";
+
+export default function DepartamentosMembro() {
+
+  const { requisitar } = usarAutenticacao();
+
+  const departamentosService = useMemo(
+    () => criarServicoDepartamentos(requisitar),
+    [requisitar]
+  );
+
+  const solicitacoesService = useMemo(
+    () => criarServicoSolicitacoes(requisitar),
+    [requisitar]
+  );
+
+  const departamentos = usarRecursoApi(
+    departamentosService.listarDisponiveis
+  );
+
+  const solicitacoes = usarRecursoApi(
+    solicitacoesService.listarMinhas
+  );
+
+  const [enviando, definirEnviando] = useState(null);
+  const [erro, definirErro] = useState(null);
+  const [mensagem, definirMensagem] = useState(null);
+
+  const solicitar = async (departamento) => {
+
+    definirEnviando(departamento.id);
+    definirErro(null);
+    definirMensagem(null);
+
+    try {
+
+      await solicitacoesService.solicitar(
+        departamento.id
+      );
+
+      definirMensagem(
+        `Solicitação enviada para ${departamento.name}.`
+      );
+
+      solicitacoes.recarregar();
+
+    } catch (falha) {
+
+      definirErro(falha.message);
+
+    } finally {
+
+      definirEnviando(null);
+
     }
-    definirMatriculando(null);
   };
 
-  const cancelarSolicitacoes = (departamento) => confirmar({ title: "Cancelar solicitação", message: `Cancelar as solicitações de inscrição em “${departamento.name}”?`, confirmLabel: "Cancelar solicitação", onConfirm: () => {
-    minhasSolicitacoes.filter((resultado) => resultado.departmentId === departamento.id).forEach((resultado) => salvar("enrollmentRequests", { ...resultado, status: "Cancelada" }));
-    aviso("Solicitação cancelada");
-  } });
+  const cancelar = async (solicitacao) => {
 
-  const CartaoDepartamento = ({ d: dataValor, isEnrolled: estaMatriculado, requested: solicitado }) => {
-    const nomes = pessoas.filter((parametro) => parametro.departmentIds.includes(dataValor.id)).map((parametro) => parametro.name.split(" ")[0]);
-    const solicitacoes = minhasSolicitacoes.filter((resultado) => resultado.departmentId === dataValor.id);
-    const completo = estaCompleto(dadosAplicacao, dataValor);
-    const restante = vagasRestantes(dadosAplicacao, dataValor);
-    const naoSolicitado = solicitavel.filter((parametro) => !parametro.departmentIds.includes(dataValor.id) && !abrirSolicitacao(dadosAplicacao, dataValor.id, parametro.id));
+    try {
+
+      await solicitacoesService.cancelar(
+        solicitacao.id
+      );
+
+      definirMensagem("Solicitação cancelada.");
+
+      solicitacoes.recarregar();
+
+    } catch (falha) {
+
+      definirErro(falha.message);
+
+    }
+  };
+
+  const lista = departamentos.dados || [];
+  const pedidos = solicitacoes.dados || [];
+
+  const mesmoDepartamento = (item, id) =>
+    Number(item.departmentId ?? item.fkDepartamento) === Number(id);
+
+  const solicitacaoDoDepartamento = (id) =>
+    pedidos.find(
+      (item) =>
+        mesmoDepartamento(item, id) &&
+        item.status === "PENDENTE"
+    );
+
+  // Uma solicitação aprovada gera a matrícula no backend; enquanto o back não
+  // expõe "minhas matrículas", ela é a forma segura de evitar novo pedido.
+  const jaMatriculado = (id) =>
+    pedidos.some(
+      (item) =>
+        mesmoDepartamento(item, id) &&
+        item.status === "APROVADA"
+    );
+
+  if (departamentos.carregando) {
     return (
-      <Cartao className="flex flex-col overflow-hidden">
-        {dataValor.image ? <img src={dataValor.image} alt="" className="aspect-[2/1] w-full object-cover" /> : <div className="grid aspect-[2/1] place-items-center bg-brand-soft text-brand"><Icone name="groups" size={32} /></div>}
-        <div className="flex flex-1 flex-col p-6">
-          <div className="flex items-start justify-between gap-4"><h2 className="text-xl font-bold">{dataValor.name}</h2>{estaMatriculado ? <Selo tone="success">Inscrição ativa</Selo> : solicitado ? <Selo tone={solicitacoes.every((resultado) => resultado.status === "Lista de espera") ? "info" : "warning"}>{solicitacoes.every((resultado) => resultado.status === "Lista de espera") ? "Lista de espera" : "Solicitação enviada"}</Selo> : null}</div>
-          <p className="mt-3 text-sm leading-relaxed text-muted">{dataValor.description}</p>
-          <div className="mt-5 space-y-2 border-t border-divider pt-5 text-sm">
-            {estaMatriculado && <p><strong>Familiares inscritos:</strong> {nomes.join(", ")}</p>}
-            {solicitacoes.length > 0 && <p><strong>Solicitações:</strong> {solicitacoes.map((resultado) => `${resultado.personName.split(" ")[0]} (${resultado.status === "Pendente" ? "aguardando aprovação" : "lista de espera"})`).join(", ")}</p>}
-            <p><strong>Encontros:</strong> {dataValor.day}, {dataValor.time}</p>
-            <p><strong>Mensalidade:</strong> {dataValor.fee ? formatarMoeda(dataValor.fee) : "Gratuito"}</p>
-            <p><strong>Vagas:</strong> {capacidadeDe(dataValor) ? (completo ? <span className="font-semibold text-danger">Lotado — novas solicitações entram na lista de espera</span> : `${restante} de ${capacidadeDe(dataValor)} disponíveis`) : "Sem limite"}</p>
-          </div>
-          <div className="mt-5 flex flex-col gap-2">
-            {naoSolicitado.length > 0 && <Botao variant={estaMatriculado || solicitado ? "secondary" : "primary"} className="w-full" onClick={() => definirMatriculando(dataValor)}>{completo ? "Entrar na lista de espera" : "Solicitar inscrição"}</Botao>}
-            {solicitado && <Botao variant="ghost" className="w-full" onClick={() => cancelarSolicitacoes(dataValor)}>Cancelar solicitação</Botao>}
-          </div>
-          {estaMatriculado && <p className="mt-3 text-xs text-muted">Para sair do departamento, fale com o responsável pelo departamento.</p>}
-        </div>
+      <Cartao className="p-8">
+        Carregando departamentos...
       </Cartao>
     );
-  };
+  }
+
+  if (departamentos.erro) {
+    return (
+      <Cartao className="p-6">
+        <p role="alert">{departamentos.erro}</p>
+
+        <Botao
+          variant="outline"
+          onClick={departamentos.recarregar}
+        >
+          Tentar novamente
+        </Botao>
+      </Cartao>
+    );
+  }
 
   return (
-    <div className="space-y-10">
-      <section>
-        <p className="mb-6 text-sm text-muted">Departamentos em que você ou seus familiares estão inscritos. A inscrição só é efetivada após a aprovação do departamento.</p>
-        {matriculado.length === 0 ? <Cartao><EstadoVazio icon="groups" title="Nenhuma inscrição ainda">Solicite a inscrição em um departamento abaixo para você ou sua família.</EstadoVazio></Cartao> : <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">{matriculado.map((dataValor) => <CartaoDepartamento key={dataValor.id} d={dataValor} isEnrolled requested={minhasSolicitacoes.some((resultado) => resultado.departmentId === dataValor.id)} />)}</div>}
-      </section>
-      {comSolicitacao.length > 0 && (
-        <section>
-          <h2 className="mb-5 text-xl font-bold">Solicitações em andamento</h2>
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">{comSolicitacao.map((dataValor) => <CartaoDepartamento key={dataValor.id} d={dataValor} requested />)}</div>
-        </section>
+    <div className="space-y-6">
+
+      <div>
+        <h1 className="text-2xl font-bold">
+          Departamentos do Kaikan
+        </h1>
+
+        <p className="mt-2 text-sm text-muted">
+          Conheça os departamentos disponíveis e solicite
+          sua participação.
+        </p>
+      </div>
+
+      {mensagem && (
+        <p role="status" className="text-sm text-success">
+          {mensagem}
+        </p>
       )}
-      <section>
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h2 className="text-xl font-bold">Outros departamentos</h2><EntradaBusca value={consulta} onChange={definirConsulta} placeholder="Buscar departamento" className="sm:w-72" /></div>
-        {outros.length === 0 ? <p className="text-sm text-muted">Nenhum outro departamento disponível.</p> : <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">{outros.map((dataValor) => <CartaoDepartamento key={dataValor.id} d={dataValor} />)}</div>}
+
+      {erro && (
+        <p role="alert" className="text-sm text-danger">
+          {erro}
+        </p>
+      )}
+
+      {lista.length === 0 ? (
+
+        <Cartao>
+          <EstadoVazio
+            icon="users"
+            title="Nenhum departamento disponível"
+          />
+        </Cartao>
+
+      ) : (
+
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+
+          {lista.map((departamento) => {
+
+            const pedido = solicitacaoDoDepartamento(
+              departamento.id
+            );
+
+            const recusada = pedidos.some(
+              (item) =>
+                mesmoDepartamento(item, departamento.id) &&
+                item.status === "RECUSADA"
+            );
+
+            return (
+
+              <Cartao
+                key={departamento.id}
+                className="overflow-hidden"
+              >
+
+                {departamento.image ? (
+                  <img
+                    src={departamento.image}
+                    alt=""
+                    className="aspect-[2/1] w-full object-cover"
+                  />
+                ) : (
+                  <div className="grid aspect-[2/1] place-items-center bg-brand-soft">
+                    <Icone name="users" size={32} />
+                  </div>
+                )}
+
+                <div className="space-y-4 p-5">
+
+                  <div className="flex items-center justify-between gap-2">
+
+                    <h2 className="text-xl font-bold">
+                      {departamento.name}
+                    </h2>
+
+                    {pedido && <SeloStatus status={pedido.status} />}
+
+                    {!pedido && jaMatriculado(departamento.id) && (
+                      <SeloStatus status="Aprovada" />
+                    )}
+
+                  </div>
+
+                  <p className="text-sm text-muted">
+                    {departamento.description}
+                  </p>
+
+                  <div className="space-y-2 text-sm">
+
+                    <p>
+                      <strong>Dia:</strong> {departamento.day}
+                    </p>
+
+                    <p>
+                      <strong>Horário:</strong> {departamento.time}
+                    </p>
+
+                    <p>
+                      <strong>Professor:</strong> {departamento.teacher}
+                    </p>
+
+                    <p>
+                      <strong>Escola:</strong> {departamento.school || "Não informada"}
+                    </p>
+
+                    <p>
+                      <strong>Vagas:</strong> {departamento.capacity ?? "Não informado"}
+                    </p>
+
+                    <p>
+                      <strong>Mensalidade:</strong>{" "}
+                      {departamento.fee ? formatarMoeda(departamento.fee) : "Gratuito"}
+                    </p>
+
+                  </div>
+
+                  {pedido ? (
+
+                    <Botao
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => cancelar(pedido)}
+                    >
+                      Cancelar solicitação
+                    </Botao>
+
+                  ) : jaMatriculado(departamento.id) ? (
+
+                    <Botao
+                      className="w-full"
+                      variant="outline"
+                      disabled
+                    >
+                      Você já participa deste departamento
+                    </Botao>
+
+                  ) : (
+
+                    <Botao
+                      className="w-full"
+                      disabled={enviando === departamento.id}
+                      onClick={() => solicitar(departamento)}
+                    >
+                      {enviando === departamento.id
+                        ? "Enviando..."
+                        : recusada
+                          ? "Solicitar novamente"
+                          : "Solicitar entrada"}
+                    </Botao>
+
+                  )}
+
+                </div>
+
+              </Cartao>
+            );
+          })}
+
+        </div>
+
+      )}
+
+      <section className="space-y-4">
+
+        <h2 className="text-xl font-bold">
+          Minhas solicitações
+        </h2>
+
+        {solicitacoes.carregando ? (
+          <p>Carregando solicitações...</p>
+        ) : pedidos.length === 0 ? (
+          <p className="text-sm text-muted">
+            Você ainda não realizou solicitações.
+          </p>
+        ) : (
+
+          <div className="space-y-3">
+
+            {pedidos.map((pedido) => (
+
+              <Cartao
+                key={pedido.id}
+                className="flex items-center justify-between gap-3 p-4"
+              >
+
+                <div>
+                  <strong>
+                    {pedido.nomeDepartamento}
+                  </strong>
+
+                  <p className="text-xs text-muted">
+                    {pedido.dataSolicitacao
+                      ? new Date(pedido.dataSolicitacao).toLocaleDateString("pt-BR")
+                      : "—"}
+                  </p>
+                </div>
+
+                <SeloStatus status={pedido.status} />
+
+              </Cartao>
+
+            ))}
+
+          </div>
+
+        )}
+
       </section>
-      {matriculando && <ModalSolicitacao department={matriculando} people={solicitavel.filter((parametro) => !parametro.departmentIds.includes(matriculando.id) && !abrirSolicitacao(dadosAplicacao, matriculando.id, parametro.id))} full={estaCompleto(dadosAplicacao, matriculando)} onClose={() => definirMatriculando(null)} onSave={(identificadores) => enviarSolicitacoes(matriculando, identificadores)} />}
+
     </div>
   );
 }

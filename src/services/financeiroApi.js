@@ -13,8 +13,16 @@ function adaptarLancamento(lancamento) {
  locked: lancamento.bloqueado,
  fkUsuario: lancamento.fkUsuario,
  fkFamilia: lancamento.fkFamilia,
+ reembolso: lancamento.reembolso,
  };
 }
+const parametrosExportacao = (dados) => {
+ const query = new URLSearchParams();
+ Object.entries(dados).forEach(([chave, valor]) => {
+  if (valor !== undefined && valor !== null && valor !== "") query.set(chave, String(valor));
+ });
+ return query.toString();
+};
 export function criarServicoFinanceiro(requisitar) {
  const chamar = (caminho, opcoes = {}) => requisitar(`/financeiro${caminho}`, opcoes);
  return {
@@ -26,6 +34,7 @@ export function criarServicoFinanceiro(requisitar) {
  transactions: (resposta.lancamentos || []).map(adaptarLancamento),
  };
  },
+ exportarXlsx: (dados) => chamar(`/dashboard/export.xlsx?${parametrosExportacao(dados)}`, { download: true }),
  despesas: () => chamar("/despesas"),
  criarDespesa: (dados) => chamar("/despesas", { method: "POST", body: dados }),
  editarDespesa: (id, dados) => chamar(`/despesas/${id}`, { method: "PUT", body: dados }),
@@ -36,13 +45,13 @@ export function criarServicoFinanceiro(requisitar) {
  editarEntrada: (id, dados) => chamar(`/entradas/${id}`, { method: "PUT", body: dados }),
  confirmarEntrada: (id) => chamar(`/entradas/${id}/confirmar`, { method: "PATCH" }),
  excluirEntrada: (id) => chamar(`/entradas/${id}`, { method: "DELETE" }),
- pagamentos: () => chamar("/pagamentos"),
+ pagamentos: ({ signal } = {}) => chamar("/pagamentos", { signal }),
  criarPagamento: (dados) => chamar("/pagamentos", { method: "POST", body: dados }),
  confirmarPagamento: (id, dtPagamento) => chamar(`/pagamentos/${id}/confirmar`, {
  method: "PATCH", body: { dtPagamento },
  }),
  recusarPagamento: (id) => chamar(`/pagamentos/${id}/recusar`, { method: "PATCH" }),
- pagamentosDepartamento: () => chamar("/pagamentos-departamento"),
+ pagamentosDepartamento: ({ signal } = {}) => chamar("/pagamentos-departamento", { signal }),
  criarPagamentoDepartamento: (dados) => chamar("/pagamentos-departamento", {
  method: "POST", body: dados,
  }),

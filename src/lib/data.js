@@ -91,7 +91,6 @@ export const TIPOS_CRIAVEIS_ADMIN = TIPOS_USUARIOS.filter((tempo) => tempo.value
 export const CATEGORIAS_FINANCEIRAS = ["Mensalidades", "Anuidades", "Kifu (doações)", "Eventos", "Aluguel do salão", "Infraestrutura", "Materiais", "Reembolsos", "Outros"];
 export const CATEGORIAS_EVENTOS = ["Cultural", "Ensaio", "Comunidade", "Reunião", "Esporte", "Aula"];
 export const CATEGORIAS_NOTICIAS = ["Evento", "Departamento", "Comunicado", "Cultura"];
-export const PUBLICOS_NOTICIAS = ["Todos", "Associados", "Diretoria"];
 export const RELACOES = ["Cônjuge", "Filho(a)", "Pai", "Mãe", "Irmão(ã)", "Outro"];
 export const DIAS_SEMANA = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"];
 export const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -156,18 +155,6 @@ export const mascararCep = (valor) => {
   return quantidadeN.length > 5 ? `${quantidadeN.slice(0, 5)}-${quantidadeN.slice(5)}` : quantidadeN;
 };
 export const ehEmail = (valorAuxiliar) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valorAuxiliar || "");
-
-export function baixarCsv(nomeArquivo, cabecalho, linhas) {
-  const escaparHtml = (valorAuxiliar) => `"${String(valorAuxiliar ?? "").replace(/"/g, '""')}"`;
-  const arquivoCsv = [cabecalho, ...linhas].map((resultado) => resultado.map(escaparHtml).join(";")).join("\n");
-  const arquivoBinario = new Blob(["﻿" + arquivoCsv], { type: "text/csv;charset=utf-8" });
-  const enderecoUrl = URL.createObjectURL(arquivoBinario);
-  const elementoA = document.createElement("a");
-  elementoA.href = enderecoUrl;
-  elementoA.download = nomeArquivo;
-  elementoA.click();
-  URL.revokeObjectURL(enderecoUrl);
-}
 
 // ---------- dados iniciais (datas relativas a hoje) ----------
 export function criarDadosIniciais() {
