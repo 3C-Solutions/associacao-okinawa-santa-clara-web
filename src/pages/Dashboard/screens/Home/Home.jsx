@@ -95,7 +95,7 @@ function PendenciasFinanceiras({ financeiro, resumo, reservas, acao }) {
   }).map((item) => ({ ...item, badge: <Selo tone="warning">Pendente</Selo>, onClick: acao("finance", item.aba) }));
 
   return (
-    <ListaResumo title="Tarefas e pendências" rows={[...tarefas, ...reservas]} empty={null}>
+    <ListaResumo title="Notificações" rows={[...tarefas, ...reservas]} empty={null}>
       {carregando && <p role="status" className="mb-3 text-sm text-muted">Carregando pendências financeiras…</p>}
       {falhas.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

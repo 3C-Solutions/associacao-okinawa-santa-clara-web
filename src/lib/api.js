@@ -49,14 +49,18 @@ export function criarClienteApi({ baseUrl = import.meta.env?.VITE_API_URL || "/a
         ...(body !== undefined ? { data: body } : {}),
       });
       if (resposta.status < 200 || resposta.status >= 300) {
-        let codigo = null, mensagemApi = null;
-          try {
-            const textoErro = resposta.data instanceof Blob ? await resposta.data.text() : resposta.data;
-            const dadosErro = JSON.parse(textoErro);
-            if (typeof dadosErro?.codigo === "string") codigo = dadosErro.codigo;
-            if ([400, 409, 413].includes(resposta.status) && typeof dadosErro?.mensagem === "string") mensagemApi = dadosErro.mensagem;
-          } catch { /* Proxies podem devolver um corpo sem JSON. */ }
-          throw new ErroApi(resposta.status, mensagemApi || mensagens[resposta.status] || "O serviço está indisponível. Tente novamente em instantes.", codigo);
+        let codigo = null;
+        let mensagem = mensagens[resposta.status] || "O serviço está indisponível. Tente novamente em instantes.";
+        try {
+          const textoErro = resposta.data instanceof Blob ? await resposta.data.text() : resposta.data;
+          const dadosErro = JSON.parse(textoErro);
+          if (typeof dadosErro?.codigo === "string") codigo = dadosErro.codigo;
+          const aceitaMensagemApi = caminho.startsWith("/eventos") || [400, 409, 413].includes(resposta.status);
+          if (aceitaMensagemApi && typeof dadosErro?.mensagem === "string") {
+            mensagem = dadosErro.mensagem.trim() || mensagem;
+          }
+        } catch { /* Proxies podem devolver um corpo sem JSON. */ }
+        throw new ErroApi(resposta.status, mensagem, codigo);
       }
       if (statusEsperado !== undefined && resposta.status !== statusEsperado) {
         throw new ErroApi(502, "O serviço retornou uma resposta inesperada. Tente novamente.");

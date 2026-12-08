@@ -58,7 +58,7 @@ async function autenticar(page) {
   await page.getByLabel("E-mail").fill("OPERADOR.SMOKE@EXAMPLE.TEST");
   await page.locator('input[autocomplete="current-password"]').fill("senha-ficticia");
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByText("Seu acesso à plataforma está confirmado.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bem-vindo, Operador" })).toBeVisible();
 }
 
 test.describe("indicadores da Diretoria", () => {
@@ -118,6 +118,7 @@ test.describe("indicadores da Diretoria", () => {
 
     await autenticar(page);
     await expect(page.getByText("Reservas pendentes", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Notícias" }).getByText("Nenhuma notícia publicada.")).toBeVisible();
     await expect(page.getByText("Saldo do mês", { exact: true })).toHaveCount(0);
     expect(consultas).toEqual([]);
   });
@@ -278,7 +279,7 @@ test("percorre as áreas principais do painel sem ações destrutivas", async ({
   await prepararApi(page);
   await autenticar(page);
 
-  await expect(page.getByRole("heading", { name: "Bem-vindo, Operador" })).toBeVisible();
+  await expect(page.getByText("Seu acesso à plataforma está confirmado.")).toBeVisible();
   const navegacao = page.getByRole("navigation", { name: "Área logada" });
 
   await navegacao.getByRole("button", { name: "Financeiro", exact: true }).click();
