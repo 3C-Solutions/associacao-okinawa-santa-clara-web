@@ -70,11 +70,55 @@ test.describe("indicadores da Diretoria", () => {
   const rotaFamilias = "**/api/familias";
   const rotaDepartamentos = "**/api/departamentos";
   const rotaSolicitacoes = "**/api/eventos/solicitacoes";
+  const rotaEventos = (url) => url.pathname === "/api/eventos";
 
   test.beforeEach(async ({ page }) => {
     await prepararApi(page);
     await page.route("**/api/noticias?*", (route) => route.fulfill({ json: { itens: [], pagina: 0, totalPaginas: 0 } }));
     await page.route(rotaSolicitacoes, (route) => route.fulfill({ json: [] }));
+    await page.route(rotaEventos, (route) => route.fulfill({ json: [] }));
+  });
+
+  test("repete as marcações da Agenda na troca de mês e abre a data escolhida", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-08T12:00:00Z"));
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    const festival = {
+      id: 40, titulo: "Festival da associação", reservadoPara: "Diretoria", status: "APROVADO",
+      dtInicio: "2026-12-30", dtFim: "2027-01-02", diaInteiro: true, codigoEspaco: "SALAO",
+    };
+    const cancelado = { ...festival, id: 41, titulo: "Evento cancelado", status: "CANCELADO", dtInicio: "2027-01-04", dtFim: "2027-01-04" };
+    const pendente = { ...festival, id: 42, titulo: "Ensaio pendente", status: "PENDENTE", dtInicio: "2027-01-01", dtFim: "2027-01-03" };
+    await page.route(rotaSolicitacoes, (route) => route.fulfill({ json: [pendente] }));
+    const consultas = [];
+    await page.route(rotaEventos, (route) => {
+      const { searchParams } = new URL(route.request().url());
+      const inicio = searchParams.get("inicio");
+      const fim = searchParams.get("fim");
+      consultas.push([inicio, fim]);
+      return route.fulfill({ json: [festival, cancelado].filter((evento) => evento.dtInicio <= fim && evento.dtFim >= inicio) });
+    });
+
+    await autenticar(page);
+    const calendario = page.getByRole("region", { name: "Calendário" });
+    await expect(calendario.getByRole("button", { name: "30 de Dezembro, com evento", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Festival da associação/ })).toBeVisible();
+    expect(consultas).toContainEqual(["2026-12-01", "2026-12-31"]);
+    expect(consultas).toContainEqual(["2026-12-08", "2027-01-06"]);
+
+    await calendario.getByRole("button", { name: "Próximo mês" }).click();
+    const diaPendente = calendario.getByRole("button", { name: "3 de Janeiro, reserva pendente", exact: true });
+    await expect(calendario.getByRole("button", { name: "1 de Janeiro, com evento", exact: true })).toBeVisible();
+    await expect(calendario.getByRole("button", { name: "2 de Janeiro, com evento", exact: true })).toBeVisible();
+    await expect(calendario.getByRole("button", { name: "4 de Janeiro", exact: true })).toBeVisible();
+    await expect(diaPendente).toBeVisible();
+    expect(consultas).toContainEqual(["2027-01-01", "2027-01-31"]);
+
+    await diaPendente.click();
+    await expect(page.getByRole("heading", { name: "Agenda", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Janeiro 2027", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "03/01/2027", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "3 de Janeiro, reserva pendente", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "1 de Janeiro, com evento", exact: true })).toBeVisible();
   });
 
   test("compartilha as reservas entre o cartão e as notificações e atualiza ao voltar da Agenda", async ({ page }) => {
@@ -93,7 +137,6 @@ test.describe("indicadores da Diretoria", () => {
       consultas += 1;
       return route.fulfill({ json: [...reservas, ...encerradas] });
     });
-    await page.route("**/api/eventos?*", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/eventos/1/aprovar", (route) => {
       expect(route.request().method()).toBe("PATCH");
       reserva.status = "APROVADO";
@@ -175,11 +218,16 @@ test.describe("indicadores da Diretoria", () => {
         consultas += 1;
         return route.fulfill({ status: 403 });
       });
+      await page.route(rotaEventos, (route) => {
+        consultas += 1;
+        return route.fulfill({ status: 403 });
+      });
 
       await autenticar(page);
       await expect(page.getByRole("heading", { name: "Notificações" })).toBeVisible();
       await expect(page.getByText("Reservas pendentes", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Aprovar reserva:/ })).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Calendário" })).toHaveCount(0);
       expect(consultas).toBe(0);
     });
   }

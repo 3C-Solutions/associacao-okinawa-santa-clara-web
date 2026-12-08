@@ -56,8 +56,7 @@ por `/auth/me`.
 | Departamentos | `TELA_DEPARTAMENTOS` | Cadastros |
 
 As quatro entradas estão disponíveis na sidebar, na navegação mobile e nos atalhos
-do Início. Financeiro, Notícias e Departamentos consultam a API. A Agenda usa dados
-de demonstração e armazena suas alterações localmente.
+do Início. Financeiro, Notícias, Departamentos e Agenda consultam a API.
 Usuários continua em Cadastros e Funções do sistema
 em Administração do Sistema, com as telas já integradas.
 
@@ -173,7 +172,9 @@ as reservas com status `PENDENTE`, e o quadro mostra até cinco delas. Ambos abr
 a seção Solicitações de reserva na Agenda.
 O quadro também mostra até cinco lançamentos, pagamentos e reembolsos pendentes
 para contas com `TELA_FINANCEIRO`. Cada item abre a aba correspondente do Financeiro.
-Os próximos eventos e o calendário da Home usam exemplos de `criarDadosIniciais()`.
+O calendário da Home usa as mesmas consultas e marcações da Agenda para a Diretoria
+com `TELA_AGENDA`. Ao selecionar um dia, a Agenda abre nessa data. O quadro Próximos
+eventos exibe até quatro eventos aprovados com ocorrência nos próximos 30 dias.
 A seção Notícias consulta as duas publicações mais recentes que a conta pode ler.
 O modal consulta o detalhe e, quando houver capa, carrega a imagem com a sessão
 autenticada.

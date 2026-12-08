@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MESES, formatarData, deISO, hojeISO } from "@/lib/data.js";
-import { filtrarReservasPendentes, identificarPapelAgenda } from "@/lib/agenda.js";
+import { MESES, formatarData, hojeISO } from "@/lib/data.js";
+import { criarMarcacoesAgenda, filtrarReservasPendentes, identificarPapelAgenda, mesDaData, periodoDoMes } from "@/lib/agenda.js";
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
 import { usarArmazenamento } from "@/store";
 import {
@@ -20,17 +20,8 @@ import ModalRejeicao from "./RejectModal.jsx";
 import {
   criarServicoEventos,
   ESPACOS_EVENTO,
+  listarEventosAprovados,
 } from "@/services/eventosApi.js";
-
-const completar = (valor) => String(valor).padStart(2, "0");
-
-const primeiroMes = ({ y, m }) =>
-  `${y}-${completar(m + 1)}-01`;
-
-const ultimoMes = ({ y, m }) =>
-  `${y}-${completar(m + 1)}-${completar(
-    new Date(y, m + 1, 0).getDate()
-  )}`;
 
 const intervalo = (evento) =>
   evento.diaInteiro
@@ -55,7 +46,7 @@ const rotulosStatus = {
   CANCELADO: "Cancelada",
 };
 
-export default function Agenda({ secaoAgenda }) {
+export default function Agenda({ destinoAgenda }) {
   const { usuario, requisitar, podeAcessar } =
     usarAutenticacao();
 
@@ -79,13 +70,13 @@ export default function Agenda({ secaoAgenda }) {
     papel === "DEPARTAMENTO" || papel === "FAMILIA";
 
   const hoje = hojeISO();
+  const dataInicial = destinoAgenda?.data ?? hoje;
+  const secaoAgenda = destinoAgenda?.secao;
 
-  const [visualizacao, definirVisualizacao] = useState({
-    y: deISO(hoje).getFullYear(),
-    m: deISO(hoje).getMonth(),
-  });
+  const [visualizacao, definirVisualizacao] = useState(() => mesDaData(dataInicial));
+  const periodoVisivel = periodoDoMes(visualizacao);
 
-  const [selecionado, definirSelecionado] = useState(hoje);
+  const [selecionado, definirSelecionado] = useState(dataInicial);
   const [eventos, definirEventos] = useState([]);
   const [reservas, definirReservas] = useState([]);
   const [carregando, definirCarregando] = useState(true);
@@ -122,9 +113,6 @@ export default function Agenda({ secaoAgenda }) {
     definirCarregando(true);
     definirErro("");
 
-    const inicio = primeiroMes(visualizacao);
-    const fim = ultimoMes(visualizacao);
-
     const pedidos = administrador
       ? api.solicitacoes({ signal: controle.signal })
       : solicitante
@@ -134,26 +122,13 @@ export default function Agenda({ secaoAgenda }) {
         : Promise.resolve([]);
 
     Promise.all([
-      administrador
-        ? api.listar(inicio, fim, {
-            signal: controle.signal,
-          })
-        : api.calendario(inicio, fim, {
-            signal: controle.signal,
-          }),
+      listarEventosAprovados(api, periodoDoMes(visualizacao), { administrador, signal: controle.signal }),
       pedidos,
     ])
       .then(([calendario, solicitacoes]) => {
         if (controle.signal.aborted) return;
 
-        definirEventos(
-          calendario.filter((evento) =>
-            administrador
-              ? evento.status === "APROVADO"
-              : true
-          )
-        );
-
+        definirEventos(calendario);
         definirReservas(solicitacoes);
       })
       .catch((falha) => {
@@ -206,29 +181,8 @@ export default function Agenda({ secaoAgenda }) {
     }
   };
 
-  const marcacoes = {};
-
-  const marcarPeriodo = (evento, marca) => {
-    let dia = deISO(evento.dtInicio);
-    const ultimo = deISO(evento.dtFim);
-
-    while (dia <= ultimo) {
-      const iso =
-        `${dia.getFullYear()}-` +
-        `${completar(dia.getMonth() + 1)}-` +
-        `${completar(dia.getDate())}`;
-
-      marcacoes[iso] = marca;
-      dia.setDate(dia.getDate() + 1);
-    }
-  };
-
   const pendentes = filtrarReservasPendentes(reservas);
-  pendentes.forEach((evento) => marcarPeriodo(evento, "pending"));
-
-  eventos.forEach((evento) =>
-    marcarPeriodo(evento, "event")
-  );
+  const marcacoes = criarMarcacoesAgenda(eventos, pendentes, periodoVisivel);
 
   const eventosDoDia = eventos.filter(
     (evento) =>

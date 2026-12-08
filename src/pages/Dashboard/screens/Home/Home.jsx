@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
 import { identificarPapelAgenda } from "@/lib/agenda.js";
-import { criarDadosIniciais, formatarDia, formatarMoeda, deISO, hojeISO } from "@/lib/data.js";
+import { formatarMoeda, hojeISO } from "@/lib/data.js";
 import { Selo, Botao, Cartao } from "@/components/ui";
-import Calendario from "@/pages/Dashboard/components/Calendar.jsx";
 import Metrica from "@/pages/Dashboard/components/Metric.jsx";
 import ListaResumo from "@/pages/Dashboard/components/SummaryList.jsx";
 import ModalArtigo from "@/pages/Dashboard/screens/News/ArticleModal.jsx";
@@ -15,58 +14,48 @@ import { criarServicoFamilias } from "@/services/familias.js";
 import { criarServicoFinanceiro } from "@/services/financeiroApi.js";
 import { GERENCIAR_NOTICIAS, criarServicoNoticias } from "@/services/noticias.js";
 import { criarServicoReembolsos } from "@/services/reembolsosApi.js";
-import { criarModeloHome, criarModeloReservas, criarTarefasFinanceiras } from "./homeModel.js";
+import AgendaNoInicio from "./AgendaNoInicio.jsx";
+import { criarModeloReservas, criarTarefasFinanceiras } from "./homeModel.js";
 
 export default function Inicio({ screens: telas = [], navigate: navegar }) {
   const { usuario, podeAcessar, requisitar } = usarAutenticacao();
   const hoje = hojeISO();
   const acessoFinanceiro = podeAcessar("TELA_FINANCEIRO");
-  const acessoReservas = podeAcessar("TELA_AGENDA") && identificarPapelAgenda(usuario.funcaoSistema.nome) === "DIRETORIA";
+  const acessoAgenda = podeAcessar("TELA_AGENDA") && identificarPapelAgenda(usuario.funcaoSistema.nome) === "DIRETORIA";
   const agenda = useMemo(() => criarServicoEventos(requisitar), [requisitar]);
-  const reservas = usarListaPendencias(agenda.solicitacoes, acessoReservas);
-  const modeloReservas = criarModeloReservas(acessoReservas ? reservas.dados ?? [] : []);
+  const reservas = usarListaPendencias(agenda.solicitacoes, acessoAgenda);
+  const modeloReservas = criarModeloReservas(acessoAgenda ? reservas.dados ?? [] : []);
   const financeiro = useMemo(() => criarServicoFinanceiro(requisitar), [requisitar]);
   const ano = Number(hoje.slice(0, 4));
   const mes = Number(hoje.slice(5, 7));
   const carregarFinanceiro = useCallback((signal) => financeiro.dashboard(ano, mes, { signal }), [financeiro, ano, mes]);
   const resumoFinanceiro = usarRecursoApi(carregarFinanceiro, acessoFinanceiro);
-  const [visualizacao, definirVisualizacao] = useState(() => ({ y: deISO(hoje).getFullYear(), m: deISO(hoje).getMonth() }));
-  const [dadosDemonstracao] = useState(criarDadosIniciais);
-  const modelo = criarModeloHome(dadosDemonstracao, hoje);
   const escopoNoticias = JSON.stringify([usuario.id, usuario.funcaoSistema.id, usuario.funcaoSistema.nome, podeAcessar(GERENCIAR_NOTICIAS)]);
-  const acao = (destino, secao) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
-    ? () => navegar(destino, secao) : undefined;
-  const abrirSolicitacoes = acao("agenda", "solicitacoes");
+  const acao = (destino, alvo) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
+    ? () => navegar(destino, alvo) : undefined;
+  const abrirSolicitacoes = acao("agenda", { secao: "solicitacoes" });
   const tarefasReservas = modeloReservas.tarefas.map((reserva) => ({
     ...reserva,
     badge: <Selo tone="warning">Pendente</Selo>,
     onClick: abrirSolicitacoes,
   }));
-  const linhasEventos = modelo.eventos.map((evento) => ({
-    key: evento.id, title: evento.title, sub: `${formatarDia(evento.date)} · ${evento.time}`, onClick: acao("agenda"),
-  }));
-
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 xl:grid-cols-12">
-        <div className="min-w-0 space-y-6 xl:col-span-7">
+      <div className={`grid gap-6 ${acessoAgenda ? "xl:grid-cols-12" : ""}`}>
+        <div className={`min-w-0 space-y-6 ${acessoAgenda ? "xl:col-span-7" : ""}`}>
           <div className="grid gap-5 sm:grid-cols-2">
             {acessoFinanceiro && <SaldoDoMes recurso={resumoFinanceiro} aoAbrir={acao("finance")} />}
-            {acessoReservas && <ReservasPendentes recurso={reservas} total={modeloReservas.total} aoAbrir={abrirSolicitacoes} />}
+            {acessoAgenda && <ReservasPendentes recurso={reservas} total={modeloReservas.total} aoAbrir={abrirSolicitacoes} />}
             {podeAcessar("TELA_FAMILIAS") && <FamiliasAssociadas aoAbrir={acao("families")} />}
             {podeAcessar("TELA_DEPARTAMENTOS") && <DepartamentosAtivos aoAbrir={acao("departments")} />}
           </div>
-          {(acessoFinanceiro || acessoReservas) && (
+          {(acessoFinanceiro || acessoAgenda) && (
             <Notificacoes acessoFinanceiro={acessoFinanceiro} financeiro={financeiro} resumo={resumoFinanceiro}
-              reservas={acessoReservas ? reservas : null} tarefasReservas={tarefasReservas} acao={acao} />
+              reservas={acessoAgenda ? reservas : null} tarefasReservas={tarefasReservas} acao={acao} />
           )}
           <NoticiasRecentes key={escopoNoticias} aoVerTodas={acao("news")} />
         </div>
-        <div className="min-w-0 space-y-6 xl:col-span-5">
-          <p role="note" className="text-sm text-muted">Próximos eventos e calendário exibem dados de demonstração.</p>
-          <ListaResumo title="Próximos eventos" rows={linhasEventos} onSeeAll={acao("agenda")} empty="Nenhum evento agendado." />
-          <Calendario marks={modelo.marcacoes} view={visualizacao} onView={definirVisualizacao} onSelect={acao("agenda")} />
-        </div>
+        {acessoAgenda && <AgendaNoInicio agenda={agenda} reservas={reservas} hoje={hoje} aoAbrir={(data) => acao("agenda", { data })?.()} />}
       </div>
     </div>
   );

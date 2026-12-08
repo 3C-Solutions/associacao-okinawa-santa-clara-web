@@ -10,6 +10,13 @@ export const ESPACOS_EVENTO = [
 const parametrosPeriodo = (inicio, fim) =>
   new URLSearchParams({ inicio, fim }).toString();
 
+export async function listarEventosAprovados(api, { inicio, fim }, { administrador, signal }) {
+  const listar = administrador ? api.listar : api.calendario;
+  const eventos = await listar(inicio, fim, { signal });
+  if (!Array.isArray(eventos)) throw new Error("Lista de eventos inválida.");
+  return administrador ? eventos.filter((evento) => evento.status === "APROVADO") : eventos;
+}
+
 export function criarServicoEventos(requisitar) {
   const chamar = (caminho, opcoes = {}) =>
     requisitar(`/eventos${caminho}`, opcoes);

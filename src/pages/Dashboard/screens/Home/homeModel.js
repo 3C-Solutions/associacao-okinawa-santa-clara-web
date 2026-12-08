@@ -7,15 +7,10 @@ export function usaVisaoGeral(nomeFuncao) {
   return identificarPapelAgenda(nome) === "DIRETORIA" || nome === "teste local swagger" || nome === "teste swagger";
 }
 
-// Reúne os eventos de demonstração da Home.
-export function criarModeloHome(dados = {}, hoje = hojeISO()) {
-  const eventosAgenda = Array.isArray(dados.events) ? dados.events : [];
-
-  return {
-    eventos: eventosAgenda.filter((item) => item.date >= hoje)
-      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4),
-    marcacoes: Object.fromEntries(eventosAgenda.map((item) => [item.date, "event"])),
-  };
+export function selecionarProximosEventos(eventos, hoje = hojeISO()) {
+  return eventos.filter((evento) => evento.dtFim >= hoje)
+    .sort((a, b) => a.dtInicio.localeCompare(b.dtInicio) || (a.horaInicio ?? "").localeCompare(b.horaInicio ?? ""))
+    .slice(0, 4);
 }
 
 export function criarModeloReservas(reservas) {
