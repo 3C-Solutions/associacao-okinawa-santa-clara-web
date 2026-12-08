@@ -11,6 +11,7 @@ export default function Painel({ onLogout: aoSair }) {
   const { usuario, status, podeAcessar, atualizando } = usarAutenticacao();
   const [tela, definirTela] = useState("home");
   const [abaFinanceiro, definirAbaFinanceiro] = useState(undefined);
+  const [secaoAgenda, definirSecaoAgenda] = useState(undefined);
   const [menuAberto, definirMenuAberto] = useState(false);
   const [grupoFlutuante, definirGrupoFlutuante] = useState(null);
   const pendenciasDepartamento = usarPendenciasDepartamento();
@@ -33,9 +34,10 @@ export default function Painel({ onLogout: aoSair }) {
 
   if (status !== "autenticado" || !usuario || !atual) return null;
 
-  const navegar = (identificador, aba) => {
+  const navegar = (identificador, secao) => {
     if (!telas.some((item) => item.id === identificador)) return;
-    definirAbaFinanceiro(identificador === "finance" ? aba : undefined);
+    definirAbaFinanceiro(identificador === "finance" ? secao : undefined);
+    definirSecaoAgenda(identificador === "agenda" ? secao : undefined);
     definirTela(identificador);
     definirGrupoFlutuante(null);
     definirMenuAberto(false);
@@ -108,7 +110,7 @@ export default function Painel({ onLogout: aoSair }) {
             <Titulo>{telaAtiva === "home" ? `Bem-vindo, ${primeiroNome}` : atual.label}</Titulo>
           </div>
           {atual.prototipo
-            ? <TelaPrototipo key={`${usuario.id}-${telaAtiva}`} screen={atual} navigate={navegar} />
+            ? <TelaPrototipo key={`${usuario.id}-${telaAtiva}`} screen={atual} navigate={navegar} secaoAgenda={secaoAgenda} />
             : <Tela key={`${usuario.id}-${telaAtiva}`} screen={atual} screens={telas} navigate={navegar} abaFinanceiro={abaFinanceiro} />}
         </main>
       </div>

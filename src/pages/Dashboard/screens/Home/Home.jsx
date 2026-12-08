@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
+import { identificarPapelAgenda } from "@/lib/agenda.js";
 import { criarDadosIniciais, formatarDia, formatarMoeda, deISO, hojeISO } from "@/lib/data.js";
 import { Selo, Botao, Cartao } from "@/components/ui";
 import Calendario from "@/pages/Dashboard/components/Calendar.jsx";
@@ -9,16 +10,21 @@ import ModalArtigo from "@/pages/Dashboard/screens/News/ArticleModal.jsx";
 import CartaoNoticia from "@/pages/Dashboard/screens/News/NewsCards.jsx";
 import { usarRecursoApi } from "@/hooks/useApiResource.js";
 import { criarServicoDepartamentos } from "@/services/departamentos.js";
+import { criarServicoEventos } from "@/services/eventosApi.js";
 import { criarServicoFamilias } from "@/services/familias.js";
 import { criarServicoFinanceiro } from "@/services/financeiroApi.js";
 import { GERENCIAR_NOTICIAS, criarServicoNoticias } from "@/services/noticias.js";
 import { criarServicoReembolsos } from "@/services/reembolsosApi.js";
-import { criarModeloHome, criarTarefasFinanceiras } from "./homeModel.js";
+import { criarModeloHome, criarModeloReservas, criarTarefasFinanceiras } from "./homeModel.js";
 
 export default function Inicio({ screens: telas = [], navigate: navegar }) {
   const { usuario, podeAcessar, requisitar } = usarAutenticacao();
   const hoje = hojeISO();
   const acessoFinanceiro = podeAcessar("TELA_FINANCEIRO");
+  const acessoReservas = podeAcessar("TELA_AGENDA") && identificarPapelAgenda(usuario.funcaoSistema.nome) === "DIRETORIA";
+  const agenda = useMemo(() => criarServicoEventos(requisitar), [requisitar]);
+  const reservas = usarListaPendencias(agenda.solicitacoes, acessoReservas);
+  const modeloReservas = criarModeloReservas(acessoReservas ? reservas.dados ?? [] : []);
   const financeiro = useMemo(() => criarServicoFinanceiro(requisitar), [requisitar]);
   const ano = Number(hoje.slice(0, 4));
   const mes = Number(hoje.slice(5, 7));
@@ -28,10 +34,13 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
   const [dadosDemonstracao] = useState(criarDadosIniciais);
   const modelo = criarModeloHome(dadosDemonstracao, hoje);
   const escopoNoticias = JSON.stringify([usuario.id, usuario.funcaoSistema.id, usuario.funcaoSistema.nome, podeAcessar(GERENCIAR_NOTICIAS)]);
-  const acao = (destino, abaFinanceiro) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
-    ? () => navegar(destino, abaFinanceiro) : undefined;
-  const tarefas = modelo.tarefas.map((item) => ({
-    ...item, badge: <Selo tone={item.tone}>{item.status}</Selo>, onClick: acao(item.destino),
+  const acao = (destino, secao) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
+    ? () => navegar(destino, secao) : undefined;
+  const abrirSolicitacoes = acao("agenda", "solicitacoes");
+  const tarefasReservas = modeloReservas.tarefas.map((reserva) => ({
+    ...reserva,
+    badge: <Selo tone="warning">Pendente</Selo>,
+    onClick: abrirSolicitacoes,
   }));
   const linhasEventos = modelo.eventos.map((evento) => ({
     key: evento.id, title: evento.title, sub: `${formatarDia(evento.date)} · ${evento.time}`, onClick: acao("agenda"),
@@ -39,23 +48,22 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
 
   return (
     <div className="space-y-6">
-      <p role="note" className="text-sm text-muted">As reservas e a agenda exibem dados de demonstração.</p>
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-6 xl:col-span-7">
           <div className="grid gap-5 sm:grid-cols-2">
             {acessoFinanceiro && <SaldoDoMes recurso={resumoFinanceiro} aoAbrir={acao("finance")} />}
-            <Metrica label="Reservas pendentes" value={String(modelo.reservasPendentes)} trend={modelo.reservasPendentes ? "Aguardando autorização" : "Nenhuma pendência"} tone={modelo.reservasPendentes ? "danger" : "success"} onClick={acao("agenda")} />
+            {acessoReservas && <ReservasPendentes recurso={reservas} total={modeloReservas.total} aoAbrir={abrirSolicitacoes} />}
             {podeAcessar("TELA_FAMILIAS") && <FamiliasAssociadas aoAbrir={acao("families")} />}
             {podeAcessar("TELA_DEPARTAMENTOS") && <DepartamentosAtivos aoAbrir={acao("departments")} />}
           </div>
-          {acessoFinanceiro ? (
-            <PendenciasFinanceiras financeiro={financeiro} resumo={resumoFinanceiro} reservas={tarefas} acao={acao} />
-          ) : (
-            <ListaResumo title="Tarefas e pendências" rows={tarefas} empty="Tudo em dia por aqui." />
+          {(acessoFinanceiro || acessoReservas) && (
+            <Notificacoes acessoFinanceiro={acessoFinanceiro} financeiro={financeiro} resumo={resumoFinanceiro}
+              reservas={acessoReservas ? reservas : null} tarefasReservas={tarefasReservas} acao={acao} />
           )}
           <NoticiasRecentes key={escopoNoticias} aoVerTodas={acao("news")} />
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-5">
+          <p role="note" className="text-sm text-muted">Próximos eventos e calendário exibem dados de demonstração.</p>
           <ListaResumo title="Próximos eventos" rows={linhasEventos} onSeeAll={acao("agenda")} empty="Nenhum evento agendado." />
           <Calendario marks={modelo.marcacoes} view={visualizacao} onView={definirVisualizacao} onSelect={acao("agenda")} />
         </div>
@@ -64,50 +72,62 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
   );
 }
 
-function usarListaPendencias(listar) {
+function usarListaPendencias(listar, habilitado) {
   const carregar = useCallback(async (signal) => {
     const itens = await listar({ signal });
     if (!Array.isArray(itens)) throw new Error("Lista de pendências inválida.");
     return itens;
   }, [listar]);
-  return usarRecursoApi(carregar);
+  return usarRecursoApi(carregar, habilitado);
 }
 
-function PendenciasFinanceiras({ financeiro, resumo, reservas, acao }) {
+function Notificacoes({ acessoFinanceiro, financeiro, resumo, reservas, tarefasReservas, acao }) {
   const { requisitar } = usarAutenticacao();
   const servicoReembolsos = useMemo(() => criarServicoReembolsos(requisitar), [requisitar]);
-  const anuidades = usarListaPendencias(financeiro.pagamentos);
-  const mensalidades = usarListaPendencias(financeiro.pagamentosDepartamento);
-  const reembolsos = usarListaPendencias(servicoReembolsos.listar);
-  const fontes = [
+  const anuidades = usarListaPendencias(financeiro.pagamentos, acessoFinanceiro);
+  const mensalidades = usarListaPendencias(financeiro.pagamentosDepartamento, acessoFinanceiro);
+  const reembolsos = usarListaPendencias(servicoReembolsos.listar, acessoFinanceiro);
+  const fontes = acessoFinanceiro ? [
     { nome: "Lançamentos", recurso: resumo },
     { nome: "Anuidades", recurso: anuidades },
     { nome: "Mensalidades", recurso: mensalidades },
     { nome: "Reembolsos", recurso: reembolsos },
-  ];
+  ] : [];
+  if (reservas) fontes.push({ nome: "Reservas", recurso: reservas });
   const falhas = fontes.filter(({ recurso }) => recurso.erro);
   const carregando = fontes.some(({ recurso }) => recurso.carregando);
-  const tarefas = criarTarefasFinanceiras({
+  const tarefasFinanceiras = acessoFinanceiro ? criarTarefasFinanceiras({
     lancamentos: resumo.dados?.transactions,
     anuidades: anuidades.dados ?? undefined,
     mensalidades: mensalidades.dados ?? undefined,
     reembolsos: reembolsos.dados ?? undefined,
-  }).map((item) => ({ ...item, badge: <Selo tone="warning">Pendente</Selo>, onClick: acao("finance", item.aba) }));
+  }).map((item) => ({ ...item, badge: <Selo tone="warning">Pendente</Selo>, onClick: acao("finance", item.aba) })) : [];
 
   return (
-    <ListaResumo title="Notificações" rows={[...tarefas, ...reservas]} empty={null}>
-      {carregando && <p role="status" className="mb-3 text-sm text-muted">Carregando pendências financeiras…</p>}
+    <ListaResumo title="Notificações" rows={[...tarefasFinanceiras, ...tarefasReservas]}
+      empty={!carregando && falhas.length === 0 ? "Nenhuma pendência." : null}>
+      {carregando && <p role="status" className="mb-3 text-sm text-muted">Carregando pendências…</p>}
       {falhas.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p role="alert" className="text-sm text-danger">Falha ao consultar {falhas.map(({ nome }) => nome.toLowerCase()).join(", ")}.</p>
           <Botao variant="outline" onClick={() => falhas.forEach(({ recurso }) => recurso.recarregar())}>Tentar novamente</Botao>
         </div>
       )}
-      {!carregando && falhas.length === 0 && tarefas.length === 0 && (
-        <p className="mb-3 text-sm text-muted">Nenhuma pendência financeira.</p>
-      )}
     </ListaResumo>
   );
+}
+
+function ReservasPendentes({ recurso, total, aoAbrir }) {
+  const titulo = "Reservas pendentes";
+  const rotuloAcao = "Abrir solicitações";
+
+  if (recurso.dados === null) {
+    return <EstadoMetrica titulo={titulo} carregando={recurso.carregando} mensagemCarregando="Carregando reservas…"
+      mensagemErro="Reservas indisponíveis" recarregar={recurso.recarregar} aoAbrir={aoAbrir} rotuloAcao={rotuloAcao} />;
+  }
+
+  return <Metrica label={titulo} value={String(total)} trend={total ? "Aguardando autorização" : "Nenhuma pendência"}
+    tone={total ? "danger" : "success"} onClick={aoAbrir} actionLabel={rotuloAcao} />;
 }
 
 function SaldoDoMes({ recurso, aoAbrir }) {

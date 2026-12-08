@@ -151,15 +151,15 @@ de dados de demonstração e não utiliza contas ou senhas mockadas.
 
 ## Home da diretoria e de Teste local Swagger
 
-As funções **Diretoria** e **Teste local Swagger** abrem a Home da diretoria no Início.
+As funções **Diretoria**, **Diretor** e **Teste local Swagger** abrem a Home da diretoria no Início.
 O nome anterior **Teste Swagger** também é reconhecido. A escolha
 normaliza espaços e maiúsculas/minúsculas no nome retornado por `/auth/me`;
 não depende de um ID fixo nem concede permissões. Outras funções mantêm a home
 de conta e acessos. Renomear essas funções para outros nomes retorna à home genérica.
 
-A Home mantém a composição da diretoria: quatro indicadores (saldo do mês,
-reservas pendentes, famílias e departamentos ativos), até cinco pendências e duas
-notícias à esquerda; quatro próximos eventos e calendário à direita no desktop.
+A Home mantém os indicadores de saldo do mês, reservas pendentes, famílias e
+departamentos ativos, além de notificações e duas notícias à esquerda. No desktop,
+o calendário e os quatro próximos eventos ficam à direita.
 No celular, os blocos ficam empilhados. Os cartões Sua conta e Seus acessos ficam
 somente na home genérica das outras funções.
 
@@ -167,9 +167,13 @@ O cartão Saldo do mês consulta o resumo do Financeiro para o mês atual e exig
 `TELA_FINANCEIRO`. O cartão Famílias associadas conta os registros de `GET /familias`
 para contas com `TELA_FAMILIAS`. O cartão Departamentos ativos consulta `GET /departamentos`
 para contas com `TELA_DEPARTAMENTOS` e mostra o total de ativos e cadastrados.
-A seção Tarefas e pendências mostra até cinco lançamentos, pagamentos e reembolsos
-pendentes para contas com `TELA_FINANCEIRO`. Cada item abre a aba correspondente
-do Financeiro. As tarefas de reserva e os eventos usam exemplos de `criarDadosIniciais()`.
+O cartão Reservas pendentes e o quadro Notificações compartilham a consulta a
+`GET /eventos/solicitacoes` para a Diretoria com `TELA_AGENDA`. O cartão conta todas
+as reservas com status `PENDENTE`, e o quadro mostra até cinco delas. Ambos abrem
+a seção Solicitações de reserva na Agenda.
+O quadro também mostra até cinco lançamentos, pagamentos e reembolsos pendentes
+para contas com `TELA_FINANCEIRO`. Cada item abre a aba correspondente do Financeiro.
+Os próximos eventos e o calendário da Home usam exemplos de `criarDadosIniciais()`.
 A seção Notícias consulta as duas publicações mais recentes que a conta pode ler.
 O modal consulta o detalhe e, quando houver capa, carrega a imagem com a sessão
 autenticada.

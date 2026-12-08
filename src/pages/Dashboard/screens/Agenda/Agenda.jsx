@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MESES, formatarData, deISO, hojeISO } from "@/lib/data.js";
+import { filtrarReservasPendentes, identificarPapelAgenda } from "@/lib/agenda.js";
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
 import { usarArmazenamento } from "@/store";
 import {
@@ -20,46 +21,6 @@ import {
   criarServicoEventos,
   ESPACOS_EVENTO,
 } from "@/services/eventosApi.js";
-
-const normalizar = (valor = "") =>
-  valor
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toUpperCase()
-    .replace(/_/g, " ");
-
-const identificarPapel = (nome) => {
-  const papel = normalizar(nome);
-
-  if (["DIRETORIA", "DIRETOR"].includes(papel)) {
-    return "DIRETORIA";
-  }
-
-  if (
-    ["DEPARTAMENTO", "RESPONSAVEL DEPARTAMENTO"].includes(
-      papel
-    )
-  ) {
-    return "DEPARTAMENTO";
-  }
-
-  if (
-    ["ASSOCIADO RESPONSAVEL", "ASSOCIADO TITULAR"].includes(
-      papel
-    )
-  ) {
-    return "FAMILIA";
-  }
-
-  if (
-    ["ASSOCIADO DEPENDENTE", "DEPENDENTE"].includes(papel)
-  ) {
-    return "DEPENDENTE";
-  }
-
-  return "DESCONHECIDO";
-};
 
 const completar = (valor) => String(valor).padStart(2, "0");
 
@@ -94,7 +55,7 @@ const rotulosStatus = {
   CANCELADO: "Cancelada",
 };
 
-export default function Agenda() {
+export default function Agenda({ secaoAgenda }) {
   const { usuario, requisitar, podeAcessar } =
     usarAutenticacao();
 
@@ -108,7 +69,7 @@ export default function Agenda() {
     [requisitar]
   );
 
-  const papel = identificarPapel(
+  const papel = identificarPapelAgenda(
     usuario?.funcaoSistema?.nome
   );
 
@@ -143,6 +104,7 @@ export default function Agenda() {
 
   const [rejeitando, definirRejeitando] = useState(null);
   const referenciaSolicitacoes = useRef(null);
+  const abriuSolicitacoes = useRef(false);
 
   const atualizar = () =>
     definirVersao((anterior) => anterior + 1);
@@ -219,6 +181,15 @@ export default function Agenda() {
     podeAcessar,
   ]);
 
+  useEffect(() => {
+    const secao = referenciaSolicitacoes.current;
+    if (secaoAgenda !== "solicitacoes" || carregando || erro || abriuSolicitacoes.current || !secao) return;
+
+    abriuSolicitacoes.current = true;
+    secao.focus({ preventScroll: true });
+    secao.scrollIntoView();
+  }, [secaoAgenda, carregando, erro]);
+
   const operar = async (operacao, mensagem) => {
     try {
       await operacao();
@@ -252,9 +223,8 @@ export default function Agenda() {
     }
   };
 
-  reservas
-    .filter((evento) => evento.status === "PENDENTE")
-    .forEach((evento) => marcarPeriodo(evento, "pending"));
+  const pendentes = filtrarReservasPendentes(reservas);
+  pendentes.forEach((evento) => marcarPeriodo(evento, "pending"));
 
   eventos.forEach((evento) =>
     marcarPeriodo(evento, "event")
@@ -264,10 +234,6 @@ export default function Agenda() {
     (evento) =>
       evento.dtInicio <= selecionado &&
       evento.dtFim >= selecionado
-  );
-
-  const pendentes = reservas.filter(
-    (evento) => evento.status === "PENDENTE"
   );
 
   const pendenciasDoDia = pendentes.filter(
@@ -614,8 +580,10 @@ export default function Agenda() {
         <section
           ref={referenciaSolicitacoes}
           className="scroll-mt-6"
+          tabIndex={-1}
+          aria-labelledby="titulo-solicitacoes-reserva"
         >
-          <h2 className="mb-3 text-lg font-bold">
+          <h2 id="titulo-solicitacoes-reserva" className="mb-3 text-lg font-bold">
             {administrador
               ? "Solicitações de reserva"
               : "Minhas solicitações"}

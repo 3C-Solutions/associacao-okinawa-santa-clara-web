@@ -69,11 +69,120 @@ test.describe("indicadores da Diretoria", () => {
   const rotaDashboard = "**/api/financeiro/dashboard?*";
   const rotaFamilias = "**/api/familias";
   const rotaDepartamentos = "**/api/departamentos";
+  const rotaSolicitacoes = "**/api/eventos/solicitacoes";
 
   test.beforeEach(async ({ page }) => {
     await prepararApi(page);
     await page.route("**/api/noticias?*", (route) => route.fulfill({ json: { itens: [], pagina: 0, totalPaginas: 0 } }));
+    await page.route(rotaSolicitacoes, (route) => route.fulfill({ json: [] }));
   });
+
+  test("compartilha as reservas entre o cartão e as notificações e atualiza ao voltar da Agenda", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    const reservas = Array.from({ length: 6 }, (_, indice) => ({
+      id: indice + 1, titulo: `Ensaio ${indice + 1}`, reservadoPara: "Departamento Taiko",
+      dtInicio: "2026-12-20", dtFim: "2026-12-20", diaInteiro: true, codigoEspaco: "SALAO",
+      origemCadastro: "SOLICITACAO", status: "PENDENTE",
+    }));
+    const [reserva] = reservas;
+    const encerradas = ["APROVADO", "RECUSADO", "CANCELADO"].map((status, indice) => ({
+      ...reserva, id: 20 + indice, titulo: `Reserva ${status}`, status,
+    }));
+    let consultas = 0;
+    await page.route(rotaSolicitacoes, (route) => {
+      consultas += 1;
+      return route.fulfill({ json: [...reservas, ...encerradas] });
+    });
+    await page.route("**/api/eventos?*", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/eventos/1/aprovar", (route) => {
+      expect(route.request().method()).toBe("PATCH");
+      reserva.status = "APROVADO";
+      return route.fulfill({ json: reserva });
+    });
+
+    await autenticar(page);
+    const cartao = page.getByRole("button", { name: /Reservas pendentes/ });
+    const notificacoes = page.getByRole("button", { name: /Aprovar reserva:/ });
+    const primeiroEnsaio = page.getByRole("button", { name: /Aprovar reserva: Ensaio 1/ });
+    const fila = page.getByRole("region", { name: "Solicitações de reserva" });
+    const inicio = page.getByRole("navigation", { name: "Área logada" }).getByRole("button", { name: "Início", exact: true });
+    await expect(cartao).toHaveAccessibleName("Reservas pendentes 6 Aguardando autorização Abrir solicitações");
+    await expect(notificacoes).toHaveCount(5);
+    await expect(primeiroEnsaio).toHaveAccessibleName(/Departamento Taiko · 20\/12\/2026 Pendente/);
+    await expect(page.getByRole("button", { name: /Aprovar reserva: (Ensaio 6|Reserva)/ })).toHaveCount(0);
+    expect(consultas).toBe(1);
+
+    await cartao.click();
+    await expect(fila).toBeFocused();
+    reservas.push({ ...reserva, id: 7, titulo: "Novo ensaio" });
+    await inicio.click();
+    await expect(cartao).toHaveAccessibleName("Reservas pendentes 7 Aguardando autorização Abrir solicitações");
+
+    await primeiroEnsaio.click();
+    await expect(fila).toBeFocused();
+    await fila.getByRole("row", { name: /Ensaio 1/ }).getByRole("button", { name: "Aprovar" }).click();
+    await expect(page.getByText("Solicitação aprovada", { exact: true })).toBeVisible();
+    await inicio.click();
+    await expect(cartao).toHaveAccessibleName("Reservas pendentes 6 Aguardando autorização Abrir solicitações");
+    await expect(primeiroEnsaio).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Aprovar reserva: Ensaio 6/ })).toBeVisible();
+  });
+
+  test("mantém reembolsos durante falha de reservas e mostra zero após nova consulta", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
+    await page.route("**/api/financeiro/pagamentos", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/financeiro/pagamentos-departamento", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/reembolsos", (route) => route.fulfill({ json: [{
+      id: 5, solicitante: "Marina", motivo: "Compra de materiais", valor: 10, dataSolicitacao: "2021-01-01", status: "Pendente",
+    }] }));
+    let indisponivel = true;
+    await page.route(rotaSolicitacoes, (route) => indisponivel
+      ? route.fulfill({ status: 503, json: { mensagem: "Indisponível" } })
+      : route.fulfill({ json: [] }));
+
+    await autenticar(page);
+    const erroCartao = page.getByRole("alert").filter({ hasText: "Reservas indisponíveis" });
+    const erroQuadro = page.getByRole("alert").filter({ hasText: "Falha ao consultar reservas." });
+    const cartao = page.getByRole("button", { name: /Reservas pendentes/ });
+    const reembolso = page.getByRole("button", { name: /Analisar reembolso: Marina/ });
+    await expect(erroCartao).toBeVisible();
+    await expect(erroQuadro).toBeVisible();
+    await expect(reembolso).toBeVisible();
+    await expect(cartao).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Aprovar reserva:/ })).toHaveCount(0);
+
+    indisponivel = false;
+    await erroCartao.locator("..").getByRole("button", { name: "Tentar novamente" }).click();
+    await expect(cartao).toHaveAccessibleName("Reservas pendentes 0 Nenhuma pendência Abrir solicitações");
+    await expect(erroQuadro).toHaveCount(0);
+    await expect(reembolso).toBeVisible();
+  });
+
+  for (const [nome, contexto] of [
+    ["Diretoria sem permissão de Agenda", {
+      ...contextoDiretoria,
+      permissoes: contextoDiretoria.permissoes.filter((permissao) => permissao !== "TELA_AGENDA"),
+    }],
+    ["Teste local Swagger com permissão de Agenda", {
+      ...contextoDiretoria,
+      usuario: { ...contextoDiretoria.usuario, funcaoSistema: { id: 9100, nome: "Teste local Swagger" } },
+    }],
+  ]) {
+    test(`oculta o cartão e dispensa a consulta de reservas para ${nome}`, async ({ page }) => {
+      await page.route("**/api/auth/me", (route) => route.fulfill({ json: contexto }));
+      let consultas = 0;
+      await page.route(rotaSolicitacoes, (route) => {
+        consultas += 1;
+        return route.fulfill({ status: 403 });
+      });
+
+      await autenticar(page);
+      await expect(page.getByRole("heading", { name: "Notificações" })).toBeVisible();
+      await expect(page.getByText("Reservas pendentes", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Aprovar reserva:/ })).toHaveCount(0);
+      expect(consultas).toBe(0);
+    });
+  }
 
   test("repete a consulta após erro e atualiza o saldo ao voltar ao Início", async ({ page }) => {
     await page.route("**/api/auth/me", (route) => route.fulfill({ json: contextoDiretoria }));
