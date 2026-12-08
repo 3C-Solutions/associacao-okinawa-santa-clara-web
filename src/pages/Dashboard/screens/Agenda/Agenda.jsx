@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MESES, formatarData, deISO, hojeISO } from "@/lib/data.js";
+import { MESES, formatarData, hojeISO } from "@/lib/data.js";
+import { criarMarcacoesAgenda, filtrarReservasPendentes, identificarPapelAgenda, mesDaData, periodoDoMes } from "@/lib/agenda.js";
 import { usarAutenticacao } from "@/auth/AuthProvider.jsx";
 import { usarArmazenamento } from "@/store";
 import {
@@ -19,57 +20,8 @@ import ModalRejeicao from "./RejectModal.jsx";
 import {
   criarServicoEventos,
   ESPACOS_EVENTO,
+  listarEventosAprovados,
 } from "@/services/eventosApi.js";
-
-const normalizar = (valor = "") =>
-  valor
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toUpperCase()
-    .replace(/_/g, " ");
-
-const identificarPapel = (nome) => {
-  const papel = normalizar(nome);
-
-  if (["DIRETORIA", "DIRETOR"].includes(papel)) {
-    return "DIRETORIA";
-  }
-
-  if (
-    ["DEPARTAMENTO", "RESPONSAVEL DEPARTAMENTO"].includes(
-      papel
-    )
-  ) {
-    return "DEPARTAMENTO";
-  }
-
-  if (
-    ["ASSOCIADO RESPONSAVEL", "ASSOCIADO TITULAR"].includes(
-      papel
-    )
-  ) {
-    return "FAMILIA";
-  }
-
-  if (
-    ["ASSOCIADO DEPENDENTE", "DEPENDENTE"].includes(papel)
-  ) {
-    return "DEPENDENTE";
-  }
-
-  return "DESCONHECIDO";
-};
-
-const completar = (valor) => String(valor).padStart(2, "0");
-
-const primeiroMes = ({ y, m }) =>
-  `${y}-${completar(m + 1)}-01`;
-
-const ultimoMes = ({ y, m }) =>
-  `${y}-${completar(m + 1)}-${completar(
-    new Date(y, m + 1, 0).getDate()
-  )}`;
 
 const intervalo = (evento) =>
   evento.diaInteiro
@@ -94,7 +46,7 @@ const rotulosStatus = {
   CANCELADO: "Cancelada",
 };
 
-export default function Agenda() {
+export default function Agenda({ destinoAgenda }) {
   const { usuario, requisitar, podeAcessar } =
     usarAutenticacao();
 
@@ -108,7 +60,7 @@ export default function Agenda() {
     [requisitar]
   );
 
-  const papel = identificarPapel(
+  const papel = identificarPapelAgenda(
     usuario?.funcaoSistema?.nome
   );
 
@@ -118,13 +70,13 @@ export default function Agenda() {
     papel === "DEPARTAMENTO" || papel === "FAMILIA";
 
   const hoje = hojeISO();
+  const dataInicial = destinoAgenda?.data ?? hoje;
+  const secaoAgenda = destinoAgenda?.secao;
 
-  const [visualizacao, definirVisualizacao] = useState({
-    y: deISO(hoje).getFullYear(),
-    m: deISO(hoje).getMonth(),
-  });
+  const [visualizacao, definirVisualizacao] = useState(() => mesDaData(dataInicial));
+  const periodoVisivel = periodoDoMes(visualizacao);
 
-  const [selecionado, definirSelecionado] = useState(hoje);
+  const [selecionado, definirSelecionado] = useState(dataInicial);
   const [eventos, definirEventos] = useState([]);
   const [reservas, definirReservas] = useState([]);
   const [carregando, definirCarregando] = useState(true);
@@ -143,6 +95,7 @@ export default function Agenda() {
 
   const [rejeitando, definirRejeitando] = useState(null);
   const referenciaSolicitacoes = useRef(null);
+  const abriuSolicitacoes = useRef(false);
 
   const atualizar = () =>
     definirVersao((anterior) => anterior + 1);
@@ -160,9 +113,6 @@ export default function Agenda() {
     definirCarregando(true);
     definirErro("");
 
-    const inicio = primeiroMes(visualizacao);
-    const fim = ultimoMes(visualizacao);
-
     const pedidos = administrador
       ? api.solicitacoes({ signal: controle.signal })
       : solicitante
@@ -172,26 +122,13 @@ export default function Agenda() {
         : Promise.resolve([]);
 
     Promise.all([
-      administrador
-        ? api.listar(inicio, fim, {
-            signal: controle.signal,
-          })
-        : api.calendario(inicio, fim, {
-            signal: controle.signal,
-          }),
+      listarEventosAprovados(api, periodoDoMes(visualizacao), { administrador, signal: controle.signal }),
       pedidos,
     ])
       .then(([calendario, solicitacoes]) => {
         if (controle.signal.aborted) return;
 
-        definirEventos(
-          calendario.filter((evento) =>
-            administrador
-              ? evento.status === "APROVADO"
-              : true
-          )
-        );
-
+        definirEventos(calendario);
         definirReservas(solicitacoes);
       })
       .catch((falha) => {
@@ -219,6 +156,15 @@ export default function Agenda() {
     podeAcessar,
   ]);
 
+  useEffect(() => {
+    const secao = referenciaSolicitacoes.current;
+    if (secaoAgenda !== "solicitacoes" || carregando || erro || abriuSolicitacoes.current || !secao) return;
+
+    abriuSolicitacoes.current = true;
+    secao.focus({ preventScroll: true });
+    secao.scrollIntoView();
+  }, [secaoAgenda, carregando, erro]);
+
   const operar = async (operacao, mensagem) => {
     try {
       await operacao();
@@ -235,39 +181,13 @@ export default function Agenda() {
     }
   };
 
-  const marcacoes = {};
-
-  const marcarPeriodo = (evento, marca) => {
-    let dia = deISO(evento.dtInicio);
-    const ultimo = deISO(evento.dtFim);
-
-    while (dia <= ultimo) {
-      const iso =
-        `${dia.getFullYear()}-` +
-        `${completar(dia.getMonth() + 1)}-` +
-        `${completar(dia.getDate())}`;
-
-      marcacoes[iso] = marca;
-      dia.setDate(dia.getDate() + 1);
-    }
-  };
-
-  reservas
-    .filter((evento) => evento.status === "PENDENTE")
-    .forEach((evento) => marcarPeriodo(evento, "pending"));
-
-  eventos.forEach((evento) =>
-    marcarPeriodo(evento, "event")
-  );
+  const pendentes = filtrarReservasPendentes(reservas);
+  const marcacoes = criarMarcacoesAgenda(eventos, pendentes, periodoVisivel);
 
   const eventosDoDia = eventos.filter(
     (evento) =>
       evento.dtInicio <= selecionado &&
       evento.dtFim >= selecionado
-  );
-
-  const pendentes = reservas.filter(
-    (evento) => evento.status === "PENDENTE"
   );
 
   const pendenciasDoDia = pendentes.filter(
@@ -614,8 +534,10 @@ export default function Agenda() {
         <section
           ref={referenciaSolicitacoes}
           className="scroll-mt-6"
+          tabIndex={-1}
+          aria-labelledby="titulo-solicitacoes-reserva"
         >
-          <h2 className="mb-3 text-lg font-bold">
+          <h2 id="titulo-solicitacoes-reserva" className="mb-3 text-lg font-bold">
             {administrador
               ? "Solicitações de reserva"
               : "Minhas solicitações"}

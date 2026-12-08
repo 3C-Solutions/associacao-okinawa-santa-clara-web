@@ -1,28 +1,27 @@
 import { formatarData, formatarMoeda, hojeISO } from "../../../../lib/data.js";
+import { filtrarReservasPendentes, identificarPapelAgenda } from "../../../../lib/agenda.js";
 
 // Escolhe somente a apresentação. A autorização continua nas permissões da sessão.
 export function usaVisaoGeral(nomeFuncao) {
   const nome = typeof nomeFuncao === "string" ? nomeFuncao.trim().replace(/\s+/g, " ").toLowerCase() : "";
-  return nome === "diretoria" || nome === "teste local swagger" || nome === "teste swagger";
+  return identificarPapelAgenda(nome) === "DIRETORIA" || nome === "teste local swagger" || nome === "teste swagger";
 }
 
-const lista = (valor) => Array.isArray(valor) ? valor : [];
+export function selecionarProximosEventos(eventos, hoje = hojeISO()) {
+  return eventos.filter((evento) => evento.dtFim >= hoje)
+    .sort((a, b) => a.dtInicio.localeCompare(b.dtInicio) || (a.horaInicio ?? "").localeCompare(b.horaInicio ?? ""))
+    .slice(0, 4);
+}
 
-// Reúne os dados de demonstração da Home.
-export function criarModeloHome(dados = {}, hoje = hojeISO()) {
-  const reservas = lista(dados.reservations).filter((item) => item.status === "Pendente");
-  const eventosAgenda = lista(dados.events);
-  const tarefas = reservas.map((item) => ({
-    key: `reserva:${item.id}`, title: `Aprovar reserva: ${item.title}`,
-    sub: `${item.ownerName} · ${formatarData(item.date)}`, status: "Demonstração", tone: "info", destino: "agenda",
-  }));
-
+export function criarModeloReservas(reservas) {
+  const pendentes = filtrarReservasPendentes(reservas);
   return {
-    reservasPendentes: reservas.length,
-    tarefas: tarefas.slice(0, 5),
-    eventos: eventosAgenda.filter((item) => item.date >= hoje)
-      .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 4),
-    marcacoes: Object.fromEntries(eventosAgenda.map((item) => [item.date, "event"])),
+    total: pendentes.length,
+    tarefas: pendentes.slice(0, 5).map((reserva) => ({
+      key: `reserva:${reserva.id}`,
+      title: `Aprovar reserva: ${reserva.titulo}`,
+      sub: [reserva.reservadoPara, formatarData(reserva.dtInicio)].filter(Boolean).join(" · "),
+    })),
   };
 }
 
