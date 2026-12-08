@@ -31,7 +31,7 @@ export default function Inicio({ screens: telas = [], navigate: navegar }) {
   const carregarFinanceiro = useCallback((signal) => financeiro.dashboard(ano, mes, { signal }), [financeiro, ano, mes]);
   const resumoFinanceiro = usarRecursoApi(carregarFinanceiro, acessoFinanceiro);
   const escopoNoticias = JSON.stringify([usuario.id, usuario.funcaoSistema.id, usuario.funcaoSistema.nome, podeAcessar(GERENCIAR_NOTICIAS)]);
-  const acao = (destino, alvo) => destino && telas.some((item) => item.id === destino && (item.comum || podeAcessar(item.permissao)))
+  const acao = (destino, alvo) => telas.some((item) => item.id === destino)
     ? () => navegar(destino, alvo) : undefined;
   const abrirSolicitacoes = acao("agenda", { secao: "solicitacoes" });
   const tarefasReservas = modeloReservas.tarefas.map((reserva) => ({
